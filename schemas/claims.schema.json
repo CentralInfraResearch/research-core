@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "statement",
+    "status",
+    "evidence_refs",
+    "review_refs",
+    "falsification_criteria"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "CIR-0[1-5]-C[0-9]{3,}"
+    },
+    "statement": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "proposed",
+        "supported",
+        "contradicted",
+        "inconclusive",
+        "withdrawn"
+      ]
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "CIR-0[1-5]-E[0-9]{3,}"
+      },
+      "uniqueItems": true
+    },
+    "review_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "CIR-0[1-5]-R[0-9]{3,}"
+      },
+      "uniqueItems": true
+    },
+    "falsification_criteria": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "schema_version": "0.1.0",
+  "projects": [
+    {
+      "id": "CIR-01",
+      "repository": "CentralInfraResearch/merkle-ci",
+      "stage": "proposal"
+    },
+    {
+      "id": "CIR-02",
+      "repository": "CentralInfraResearch/semantic-primitives",
+      "stage": "proposal"
+    },
+    {
+      "id": "CIR-03",
+      "repository": "CentralInfraResearch/semantic-state",
+      "stage": "proposal"
+    },
+    {
+      "id": "CIR-04",
+      "repository": "CentralInfraResearch/verifiable-state-transitions",
+      "stage": "proposal"
+    },
+    {
+      "id": "CIR-05",
+      "repository": "CentralInfraResearch/agentic-engineering",
+      "stage": "proposal"
+    }
+  ]
+}

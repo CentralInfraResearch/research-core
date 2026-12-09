@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "description",
+    "path",
+    "sha256",
+    "source_repository",
+    "source_commit",
+    "kind"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "CIR-0[1-5]-E[0-9]{3,}"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "path": {
+      "type": "string",
+      "pattern": "artifacts/.+"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "[0-9a-f]{64}"
+    },
+    "source_repository": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_commit": {
+      "type": "string",
+      "pattern": "[0-9a-f]{40}"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "measurement",
+        "test",
+        "source",
+        "counterexample",
+        "other"
+      ]
+    }
+  }
+}

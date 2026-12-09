@@ -1,0 +1,3 @@
+# Gate limits
+
+The dependency-free validator enforces the small JSON Schema keyword subset used in the starter schemas, local SHA-256 integrity, references and review declarations. It is not a general JSON Schema implementation, external provenance validator, signature verifier or scientific referee. Claim review hashes bind the claim (excluding `review_refs`) and the referenced evidence records using sorted compact UTF-8 Python JSON; this is a versioned local convention, not RFC 8785. Future gates should verify actual human PR approval, pinned source availability, artifact provenance and experiment execution.
