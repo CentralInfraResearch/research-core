@@ -110,6 +110,18 @@ class ResearchService:
     def _url(self, path: str) -> str:
         return API + path
 
+    @staticmethod
+    def _timestamp(value: Any) -> datetime | None:
+        if not isinstance(value, str):
+            return None
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        if parsed.tzinfo is None:
+            return None
+        return parsed
+
     def _get_snapshot(self, project_id: str, commit_sha: str, *, main_only: bool = False) -> dict[str, Any]:
         project = self._project(project_id)
         if not SHA40.fullmatch(commit_sha):
@@ -130,6 +142,7 @@ class ResearchService:
         candidates = [run for run in runs.get("workflow_runs", [])
                       if isinstance(run, dict)
                       and run.get("head_sha") == commit_sha
+                      and type(run.get("run_attempt")) is int and run["run_attempt"] >= 1
                       and (not main_only or run.get("head_branch") == repo_info.get("default_branch"))
                       and run.get("path") == ".github/workflows/research-integrity.yml"
                       and run.get("status") == "completed" and run.get("conclusion") == "success"]
@@ -139,6 +152,7 @@ class ResearchService:
             run_id = run.get("id")
             if type(run_id) is not int:
                 continue
+            attempt = run["run_attempt"]
             data = self.github.json(self._url(f"/repos/{encoded_repo}/actions/runs/{run_id}/artifacts?per_page=100"))
             if not isinstance(data, dict) or not isinstance(data.get("artifacts"), list):
                 raise GitHubReadError("artifact_metadata_invalid")
@@ -149,8 +163,33 @@ class ResearchService:
                        and artifact["workflow_run"].get("id") == run_id]
             if not matches:
                 continue
-            matches.sort(key=lambda item: (item.get("created_at", ""), item.get("id", 0)), reverse=True)
-            artifact = matches[0]
+            if attempt == 1:
+                attempt_matches = matches
+            else:
+                attempt_info = self.github.json(self._url(
+                    f"/repos/{encoded_repo}/actions/runs/{run_id}/attempts/{attempt}"))
+                started = self._timestamp(attempt_info.get("run_started_at")) if isinstance(attempt_info, dict) else None
+                completed = self._timestamp(attempt_info.get("updated_at")) if isinstance(attempt_info, dict) else None
+                if (not isinstance(attempt_info, dict) or attempt_info.get("id") != run_id
+                        or attempt_info.get("run_attempt") != attempt
+                        or attempt_info.get("head_sha") != commit_sha
+                        or attempt_info.get("path") != run.get("path")
+                        or attempt_info.get("head_branch") != run.get("head_branch")
+                        or attempt_info.get("status") != "completed"
+                        or attempt_info.get("conclusion") != "success"
+                        or (main_only and attempt_info.get("head_branch") != repo_info.get("default_branch"))
+                        or started is None or completed is None or completed < started):
+                    raise GitHubReadError("workflow_attempt_metadata_invalid")
+                attempt_matches = []
+                for item in matches:
+                    created = self._timestamp(item.get("created_at"))
+                    if created is not None and started <= created <= completed:
+                        attempt_matches.append(item)
+            if len(attempt_matches) != 1:
+                if attempt_matches:
+                    raise GitHubReadError("artifact_attempt_ambiguous")
+                continue
+            artifact = attempt_matches[0]
             if artifact.get("expired") is not False:
                 raise GitHubReadError("artifact_expired")
             artifact_id = artifact.get("id")
@@ -173,6 +212,7 @@ class ResearchService:
             return {"snapshot": snapshot, "provenance": {
                 "repository": project["repository"], "source_commit": commit_sha,
                 "workflow_run_id": run_id, "artifact_id": artifact_id,
+                "workflow_run_attempt": attempt, "artifact_created_at": artifact.get("created_at"),
                 "workflow_event": run.get("event"), "source_branch": run.get("head_branch"),
                 "artifact_digest": artifact.get("digest"), "artifact_expires_at": artifact.get("expires_at"),
                 "core_validation_scope": snapshot["validation"]["scope"],
