@@ -22,6 +22,12 @@ def latest(project_id: str, record_id: str | None = None) -> dict:
 
 
 @server.tool()
+def aggregate_latest() -> dict:
+    """Aggregate the latest exact-main snapshots from all five topic repositories."""
+    return service.aggregate_latest()
+
+
+@server.tool()
 def delta(project_id: str, before_commit: str, after_commit: str) -> dict:
     """Compare records in two immutable, verified snapshots for one research project."""
     return service.delta(project_id, before_commit, after_commit)

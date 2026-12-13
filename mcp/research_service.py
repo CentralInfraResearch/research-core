@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import os
+import tempfile
 import re
 import urllib.error
 import urllib.parse
@@ -108,7 +109,7 @@ class ResearchService:
     def _url(self, path: str) -> str:
         return API + path
 
-    def _get_snapshot(self, project_id: str, commit_sha: str) -> dict[str, Any]:
+    def _get_snapshot(self, project_id: str, commit_sha: str, *, main_only: bool = False) -> dict[str, Any]:
         project = self._project(project_id)
         if not SHA40.fullmatch(commit_sha):
             raise ValueError("commit_sha must be a full lowercase Git SHA-1")
@@ -120,12 +121,14 @@ class ResearchService:
         repo_id = repo_info.get("id")
         if type(repo_id) is not int:
             raise GitHubReadError("repository_metadata_invalid")
+        event_filter = "&event=push" if main_only else ""
         runs = self.github.json(self._url(
-            f"/repos/{encoded_repo}/actions/runs?head_sha={commit_sha}&event=push&per_page=100"))
+            f"/repos/{encoded_repo}/actions/runs?head_sha={commit_sha}{event_filter}&per_page=100"))
         if not isinstance(runs, dict) or not isinstance(runs.get("workflow_runs"), list):
             raise GitHubReadError("workflow_run_metadata_invalid")
         candidates = [run for run in runs.get("workflow_runs", [])
-                      if run.get("head_sha") == commit_sha and run.get("head_branch") == repo_info.get("default_branch")
+                      if run.get("head_sha") == commit_sha
+                      and (not main_only or run.get("head_branch") == repo_info.get("default_branch"))
                       and run.get("path") == ".github/workflows/research-integrity.yml"
                       and run.get("status") == "completed" and run.get("conclusion") == "success"]
         candidates.sort(key=lambda run: (run.get("run_number", 0), run.get("run_attempt", 0), run.get("id", 0)), reverse=True)
@@ -164,6 +167,7 @@ class ResearchService:
             return {"snapshot": snapshot, "provenance": {
                 "repository": project["repository"], "source_commit": commit_sha,
                 "workflow_run_id": run_id, "artifact_id": artifact_id,
+                "workflow_event": run.get("event"), "source_branch": run.get("head_branch"),
                 "artifact_digest": artifact.get("digest"), "artifact_expires_at": artifact.get("expires_at"),
                 "core_validation_scope": snapshot["validation"]["scope"],
             }}
@@ -224,12 +228,65 @@ class ResearchService:
             sha = commit.get("sha")
             if not isinstance(sha, str) or not SHA40.fullmatch(sha):
                 raise GitHubReadError("main_revision_unavailable")
-            answer = self.pinned(project_id, sha, record_id)
+            try:
+                fetched = self._get_snapshot(project_id, sha, main_only=True)
+                snapshot = fetched["snapshot"]
+                records = snapshot["records"]
+                if record_id is not None:
+                    records = [row for row in records if row["id"] == record_id]
+                answer = self._result("AVAILABLE" if record_id is None or records else "NOT_FOUND", {
+                    "project_id": project_id, "source_commit": sha,
+                    "snapshot_sha256": snapshot["snapshot_sha256"], "validation": snapshot["validation"],
+                    "records": records, "provenance": fetched["provenance"]
+                })
+            except GitHubReadError as error:
+                answer = self._result("UNAVAILABLE", {"project_id": project_id,
+                                                        "source_commit": sha, "reason": error.status})
             answer["resolved_at"] = datetime.now(timezone.utc).isoformat()
             answer["response_sha256"] = response_digest({k: v for k, v in answer.items() if k != "response_sha256"})
             return answer
         except GitHubReadError as error:
             return self._result("UNAVAILABLE", {"project_id": project_id, "reason": error.status})
+
+    def aggregate_latest(self) -> dict[str, Any]:
+        """Aggregate each project's exact current-main snapshot; missing inputs stay UNKNOWN."""
+        responses: dict[str, dict[str, Any]] = {}
+        try:
+            with tempfile.TemporaryDirectory(prefix="cir-research-mcp-") as temp:
+                inputs = []
+                for project_id in sorted(self.projects):
+                    project = self.projects[project_id]
+                    repository = urllib.parse.quote(project["repository"], safe="/")
+                    try:
+                        metadata = self.github.json(self._url(f"/repos/{repository}"))
+                        if not isinstance(metadata, dict) or not isinstance(metadata.get("default_branch"), str):
+                            raise GitHubReadError("default_branch_unavailable")
+                        branch = urllib.parse.quote(metadata["default_branch"], safe="")
+                        commit = self.github.json(self._url(f"/repos/{repository}/commits/{branch}"))
+                        sha = commit.get("sha") if isinstance(commit, dict) else None
+                        if not isinstance(sha, str) or not SHA40.fullmatch(sha):
+                            raise GitHubReadError("main_revision_unavailable")
+                        fetched = self._get_snapshot(project_id, sha, main_only=True)
+                        snapshot = fetched["snapshot"]
+                        path = Path(temp) / f"{project_id}.json"
+                        self.core.write_json(path, snapshot)
+                        inputs.append(f"{project_id}={path}")
+                        responses[project_id] = {"status": "AVAILABLE", "source_commit": sha,
+                            "snapshot_sha256": snapshot["snapshot_sha256"], "provenance": fetched["provenance"]}
+                    except (GitHubReadError, ValueError, OSError) as error:
+                        responses[project_id] = {"status": "UNAVAILABLE", "source_commit": None,
+                            "snapshot_sha256": None,
+                            "reason": getattr(error, "status", "snapshot_integrity_failed")}
+                aggregate = self.core.aggregate_snapshots(DEFAULT_CATALOG, inputs)
+            status = "AVAILABLE" if aggregate["status"] == "COMPLETE" else "UNKNOWN"
+            return self._result(status, {"aggregate": aggregate,
+                "project_queries": {pid: {"status": response["status"],
+                    "source_commit": response.get("source_commit"),
+                    "snapshot_sha256": response.get("snapshot_sha256"),
+                    "provenance": response.get("provenance"),
+                    "reason": response.get("reason")} for pid, response in responses.items()}})
+        except (GitHubReadError, OSError, ValueError, TypeError) as error:
+            return self._result("UNAVAILABLE", {"reason": getattr(error, "status", "aggregate_failed")})
 
     def delta(self, project_id: str, before_commit: str, after_commit: str) -> dict[str, Any]:
         before = self.pinned(project_id, before_commit)

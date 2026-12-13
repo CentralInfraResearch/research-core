@@ -166,6 +166,29 @@ class ResearchMCPServiceTests(unittest.TestCase):
         self.assertEqual(answer["status"], "UNAVAILABLE")
         self.assertEqual(answer["reason"], "artifact_digest_mismatch")
 
+    def test_aggregate_latest_preserves_missing_projects_as_unknown(self):
+        sha_by_id = {project_id: str(index) * 40 for index, project_id in enumerate(sorted(self.service.projects), 1)}
+        for project_id, project in self.service.projects.items():
+            repo = project["repository"]
+            self.github.responses[f"https://api.github.com/repos/{repo}"] = {"id": 100, "default_branch": "main"}
+            self.github.responses[f"https://api.github.com/repos/{repo}/commits/main"] = {"sha": sha_by_id[project_id]}
+        def fetched(project_id, commit_sha, *, main_only=False):
+            if project_id == "CIR-03":
+                raise GitHubReadError("artifact_expired")
+            project = self.service.projects[project_id]
+            return {"snapshot": valid_snapshot(project_id, project["repository"], commit_sha),
+                    "provenance": {"repository": project["repository"], "source_commit": commit_sha,
+                        "workflow_run_id": 1, "artifact_id": 2, "artifact_digest": "sha256:test",
+                        "artifact_expires_at": "2099-01-01T00:00:00Z",
+                        "core_validation_scope": "structural_and_local_integrity_only"}}
+        self.service._get_snapshot = fetched
+        answer = self.service.aggregate_latest()
+        self.assertEqual(answer["status"], "UNKNOWN")
+        self.assertEqual(answer["aggregate"]["status"], "UNKNOWN")
+        row = next(project for project in answer["aggregate"]["projects"] if project["id"] == "CIR-03")
+        self.assertEqual(row["status"], "UNAVAILABLE")
+        self.assertEqual(row["error"], "snapshot not supplied")
+
     def test_unknown_project_and_non_full_sha_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "unknown project"):
             self.service.pinned("CIR-99", "1" * 40)
@@ -185,7 +208,7 @@ class ResearchMCPProtocolTests(unittest.IsolatedAsyncioTestCase):
                            "core_validation_scope": "structural_and_local_integrity_only"}}
         async with Client(mcp_server.server, raise_exceptions=True) as client:
             tools = await client.list_tools()
-            self.assertEqual({tool.name for tool in tools.tools}, {"pinned", "latest", "delta"})
+            self.assertEqual({tool.name for tool in tools.tools}, {"pinned", "latest", "aggregate_latest", "delta"})
             result = await client.call_tool("pinned", {"project_id": "CIR-01", "commit_sha": sha})
             self.assertFalse(result.is_error)
             payload = result.structured_content

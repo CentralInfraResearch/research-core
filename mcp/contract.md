@@ -4,6 +4,7 @@ The read-only stdio server is implemented in `mcp/server.py` and consumes only t
 
 - `pinned(project_id, commit_sha, record_id?)`: requires a full immutable 40-character SHA. It returns only a snapshot whose artifact name, source repository, successful main-branch workflow run, snapshot repository, project ID, source SHA, schema, and self-digest all verify. A missing, expired, malformed, or mismatched artifact is `UNAVAILABLE`; branch fallback is forbidden.
 - `latest(project_id, record_id?)`: resolves the repository default branch once, records that commit SHA, then performs the same exact-SHA lookup as `pinned`. It does not claim that a record is scientifically supported or independently reviewed.
+- `aggregate_latest()`: resolves and verifies each of the five default-branch snapshots, then uses the P1 deterministic aggregator. A missing or unreadable project remains `UNAVAILABLE` in the aggregate and the overall result is `UNKNOWN`; it is not interpreted as an empty project.
 - `delta(project_id, before_commit, after_commit)`: fetches and verifies both immutable snapshots, then reports record additions, changes, and removals. If either snapshot is unavailable, the delta is `UNAVAILABLE`; no empty delta is inferred.
 - Every response includes a deterministic `response_sha256` over its canonical JSON representation. Latest responses include their resolution timestamp, so their response digest is specific to that response.
 
