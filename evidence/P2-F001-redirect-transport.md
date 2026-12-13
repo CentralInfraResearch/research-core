@@ -1,8 +1,9 @@
 # P2 F001 — Redirect transport evidence
 
-Status: remediation in progress. This record preserves the failed default
-transport observation and the successful runtime diagnostic without storing
-credentials or temporary signed download URLs.
+Status: live post-fix verification complete. This record preserves the failed
+default-transport observation, successful runtime diagnostic, and successful
+live MCP stdio verification without storing credentials or temporary signed
+download URLs.
 
 ## Observations
 
@@ -45,7 +46,29 @@ The duplicate CIR-05 artifact `16688073720` belongs to the earlier failed
 attempt and is excluded. Its `created_at` is before attempt 2's start; artifact
 `16689285019` falls inside the successful attempt's time window.
 
-## Required follow-up evidence
+## Post-fix live MCP stdio verification
+
+On 2026-12-13, the default transport from the redirect fix was exercised in a
+real MCP stdio subprocess against all five current main snapshots. A read-only
+GitHub token was provided to the process at runtime from the owner's secret
+store; neither the token nor any temporary signed download URL was written to
+logs, output, or repository evidence.
+
+- MCP stdio end-to-end: PASS; `aggregate_latest()` returned `AVAILABLE`.
+- Snapshot checks: 5/5 AVAILABLE; source revisions, artifact digests, and
+  snapshot digests matched the verified expected values in the table above.
+- Retry selection: CIR-05 selected successful attempt 2 artifact
+  `16689285019`; earlier artifact `16688073720` was excluded.
+- Aggregate response SHA-256:
+  `8dc04add20a478dc1fb48877060d232bec93db4d9012e28cfa311b2c0074c0b1`.
+
+The first harness invocation retrieved the complete successful response but
+exited nonzero because it raised `SystemExit` before the MCP client context
+closed. The harness shutdown order was corrected and the complete live stdio
+check was repeated; it then exited cleanly with the same aggregate response
+digest. This was a harness lifecycle error, not a service or transport failure.
+
+## Verification state
 
 - Unit controls prove credentials stay on the exact GitHub API origin, HTTP
   redirects and embedded-credential redirect URLs are rejected, redirect
@@ -53,6 +76,6 @@ attempt and is excluded. Its `created_at` is before attempt 2's start; artifact
   URL markers.
 - An MCP stdio subprocess test exercises `aggregate_latest()` over the wire
   using synthetic snapshots.
-- After owner-led token rotation, repeat the five live snapshot checks using
-  the fixed default transport. Do not copy token material or signed URLs into
-  logs, test output, or repository evidence.
+- The live five-snapshot check and MCP stdio end-to-end run with the fixed
+  default transport are complete. No credential material or signed URLs were
+  retained.

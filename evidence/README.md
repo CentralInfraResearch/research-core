@@ -66,6 +66,6 @@ Expected SHA-256 in test_digest_vector:
 The failed default artifact-download observation and successful runtime-only
 diagnostic are preserved in [P2-F001 redirect transport evidence](P2-F001-redirect-transport.md).
 The record contains artifact and snapshot digests, but no credentials or signed
-download URLs. The successful diagnostic is not evidence that the default
-transport works; a post-rotation live run with the fixed transport remains
-required.
+download URLs. A post-fix live MCP stdio run with the default transport is now
+recorded there: all five snapshots verified and `aggregate_latest()` returned
+`AVAILABLE`.
