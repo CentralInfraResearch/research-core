@@ -1,12 +1,12 @@
 """MCP stdio entry point for read-only CIR research queries."""
 from __future__ import annotations
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server import MCPServer
 
 from research_service import ResearchService
 
 service = ResearchService()
-server = FastMCP("CIR Research MCP")
+server = MCPServer("CIR Research MCP")
 
 
 @server.tool()

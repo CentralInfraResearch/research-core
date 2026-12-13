@@ -12,6 +12,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "mcp"))
 import research_ci as ci
 from research_service import GitHubReadError, ResearchService, canonical_bytes
+from mcp import Client
+import server as mcp_server
 
 
 def valid_snapshot(project_id="CIR-01", repository="CentralInfraResearch/merkle-ci", sha="1" * 40, records=None):
@@ -169,6 +171,29 @@ class ResearchMCPServiceTests(unittest.TestCase):
             self.service.pinned("CIR-99", "1" * 40)
         with self.assertRaisesRegex(ValueError, "full lowercase"):
             self.service.pinned("CIR-01", "1" * 7)
+
+
+class ResearchMCPProtocolTests(unittest.IsolatedAsyncioTestCase):
+    async def test_stdio_server_registers_and_serves_pinned_tool_over_mcp(self):
+        sha = "1" * 40
+        snapshot = valid_snapshot(sha=sha)
+        mcp_server.service._get_snapshot = lambda project_id, revision: {
+            "snapshot": snapshot,
+            "provenance": {"repository": "CentralInfraResearch/merkle-ci", "source_commit": revision,
+                           "workflow_run_id": 9, "artifact_id": 8, "artifact_digest": "sha256:test",
+                           "artifact_expires_at": "2099-01-01T00:00:00Z",
+                           "core_validation_scope": "structural_and_local_integrity_only"}}
+        async with Client(mcp_server.server, raise_exceptions=True) as client:
+            tools = await client.list_tools()
+            self.assertEqual({tool.name for tool in tools.tools}, {"pinned", "latest", "delta"})
+            result = await client.call_tool("pinned", {"project_id": "CIR-01", "commit_sha": sha})
+            self.assertFalse(result.is_error)
+            payload = result.structured_content
+            if payload is None and result.content and result.content[0].type == "text":
+                payload = json.loads(result.content[0].text)
+            self.assertEqual(payload["status"], "AVAILABLE")
+            self.assertEqual(payload["source_commit"], sha)
+            self.assertTrue(payload["response_sha256"])
 
 
 if __name__ == "__main__":
