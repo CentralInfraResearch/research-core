@@ -1,9 +1,12 @@
-# Proposed MCP research query contract (0.1.0)
+# Research MCP query contract (0.2.0)
 
-This is a protocol design, not an implemented service.
+The read-only stdio server is implemented in `mcp/server.py` and consumes only the public, revision-bound GitHub Actions snapshot artifacts emitted by the five topic repositories.
 
-- `pinned`: explicit repository commit, query schema and claim ID. Return resolved commit, evidence refs, response digest, verification status and archive URI if available. Refuse unavailable snapshots; never silently use HEAD.
-- `latest`: resolve current accepted main commit and return exact commit and timestamp. Distinguish proposed/unreviewed records from supported findings; do not claim independent validation.
-- `delta`: compare two immutable resolved commits; return additions, changes, removals and changed review status. Do not infer semantic equivalence from unchanged hashes outside declared dependencies.
+- `pinned(project_id, commit_sha, record_id?)`: requires a full immutable 40-character SHA. It returns only a snapshot whose artifact name, source repository, successful main-branch workflow run, snapshot repository, project ID, source SHA, schema, and self-digest all verify. A missing, expired, malformed, or mismatched artifact is `UNAVAILABLE`; branch fallback is forbidden.
+- `latest(project_id, record_id?)`: resolves the repository default branch once, records that commit SHA, then performs the same exact-SHA lookup as `pinned`. It does not claim that a record is scientifically supported or independently reviewed.
+- `delta(project_id, before_commit, after_commit)`: fetches and verifies both immutable snapshots, then reports record additions, changes, and removals. If either snapshot is unavailable, the delta is `UNAVAILABLE`; no empty delta is inferred.
+- Every response includes a deterministic `response_sha256` over its canonical JSON representation. Latest responses include their resolution timestamp, so their response digest is specific to that response.
 
-Use deterministic serialization with explicitly versioned canonicalization; hash raw archived response bytes until a canonicalization contract is implemented. No secrets or private artifacts in public responses. Read-only research queries. Archive pinned responses independently of MCP availability.
+The service uses the P1 snapshot verifier and labels its validation scope `structural_and_local_integrity_only`. This is not a truth, ownership-acceptance, or scientific-review verdict. CI artifacts expire after 90 days; expired data remain unavailable until a new snapshot is produced. Public repositories are read without credentials. An optional `GITHUB_TOKEN` may be supplied for rate-limit headroom; it is used only for GitHub API requests and is never returned. The server is read-only and has no GitHub write operation.
+
+Run locally with `python3 -m pip install -r mcp/requirements.txt` followed by `python3 mcp/server.py`. The server uses MCP stdio transport. No hosted endpoint or Factory runtime is deployed by this change.

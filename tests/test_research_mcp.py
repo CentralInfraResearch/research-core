@@ -1,0 +1,175 @@
+import io
+import hashlib
+import json
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "mcp"))
+import research_ci as ci
+from research_service import GitHubReadError, ResearchService, canonical_bytes
+
+
+def valid_snapshot(project_id="CIR-01", repository="CentralInfraResearch/merkle-ci", sha="1" * 40, records=None):
+    records = records or []
+    value = {
+        "schema": ci.SNAPSHOT_SCHEMA,
+        "schema_version": ci.SCHEMA_VERSION,
+        "project_id": project_id,
+        "repository": repository,
+        "source_commit": sha,
+        "index_schema_version": "0.1.0",
+        "validation": {"result": "PASS", "scope": "structural_and_local_integrity_only"},
+        "raw_files": [{"path": "research.json", "sha256": "a" * 64}],
+        "records": records,
+    }
+    return ci.seal(value, "snapshot_sha256")
+
+
+def zip_snapshot(value, filename="research-snapshot.json"):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(filename, json.dumps(value))
+    return buffer.getvalue()
+
+
+class FakeGitHub:
+    def __init__(self):
+        self.responses = {}
+        self.binary = {}
+        self.urls = []
+
+    def json(self, url):
+        self.urls.append(url)
+        if url not in self.responses:
+            raise GitHubReadError("snapshot_unavailable")
+        return self.responses[url]
+
+    def get(self, url, *, binary=False):
+        self.urls.append(url)
+        if url not in self.binary:
+            raise GitHubReadError("snapshot_unavailable")
+        return self.binary[url]
+
+
+class ResearchMCPServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.github = FakeGitHub()
+        self.service = ResearchService(github=self.github)
+
+    def test_pinned_uses_immutable_sha_and_returns_digest(self):
+        project = "CIR-01"
+        sha = "1" * 40
+        snapshot = valid_snapshot(sha=sha)
+        self.service._get_snapshot = lambda pid, rev: {
+            "snapshot": snapshot,
+            "provenance": {"repository": "CentralInfraResearch/merkle-ci", "source_commit": rev,
+                           "workflow_run_id": 9, "artifact_id": 8, "artifact_digest": "sha256:test",
+                           "artifact_expires_at": "2099-01-01T00:00:00Z",
+                           "core_validation_scope": "structural_and_local_integrity_only"}}
+        answer = self.service.pinned(project, sha)
+        self.assertEqual(answer["status"], "AVAILABLE")
+        self.assertEqual(answer["source_commit"], sha)
+        self.assertEqual(answer["response_sha256"], ci.digest_bytes(canonical_bytes({k: v for k, v in answer.items() if k != "response_sha256"})))
+
+    def test_expired_or_missing_snapshot_is_unavailable(self):
+        self.service._get_snapshot = lambda *_: (_ for _ in ()).throw(GitHubReadError("artifact_expired"))
+        answer = self.service.pinned("CIR-01", "1" * 40)
+        self.assertEqual((answer["status"], answer["reason"]), ("UNAVAILABLE", "artifact_expired"))
+
+    def test_delta_is_revision_pinned_and_deterministic(self):
+        before = valid_snapshot(sha="1" * 40)
+        after = valid_snapshot(sha="2" * 40)
+        def fetch(_pid, sha):
+            return {"snapshot": before if sha == "1" * 40 else after, "provenance": {"source_commit": sha}}
+        self.service._get_snapshot = fetch
+        one = self.service.delta("CIR-01", "1" * 40, "2" * 40)
+        two = self.service.delta("CIR-01", "1" * 40, "2" * 40)
+        self.assertEqual(one, two)
+        self.assertEqual(one["status"], "AVAILABLE")
+        self.assertEqual(one["added"], [])
+        self.assertEqual(one["removed"], [])
+
+    def test_snapshot_archive_requires_exact_single_member(self):
+        snapshot = valid_snapshot()
+        self.assertEqual(ResearchService._unzip_snapshot(zip_snapshot(snapshot)), snapshot)
+        with self.assertRaises(GitHubReadError):
+            ResearchService._unzip_snapshot(zip_snapshot(snapshot, "../research-snapshot.json"))
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("research-snapshot.json", json.dumps(snapshot))
+            archive.writestr("extra.txt", "unexpected")
+        with self.assertRaises(GitHubReadError):
+            ResearchService._unzip_snapshot(buffer.getvalue())
+
+    def test_latest_fetches_only_successful_main_snapshot_and_checks_archive_digest(self):
+        sha = "1" * 40
+        project = "CentralInfraResearch/merkle-ci"
+        encoded = project
+        base = "https://api.github.com"
+        run_url = f"{base}/repos/{encoded}/actions/runs?head_sha={sha}&event=push&per_page=100"
+        artifact_url = f"{base}/repos/{encoded}/actions/runs/99/artifacts?per_page=100"
+        archive_url = f"{base}/repos/{encoded}/actions/artifacts/7/zip"
+        snapshot = valid_snapshot(sha=sha)
+        archive = zip_snapshot(snapshot)
+        self.github.responses[f"{base}/repos/{encoded}"] = {"id": 123, "default_branch": "main"}
+        self.github.responses[f"{base}/repos/{encoded}/commits/main"] = {"sha": sha}
+        self.github.responses[run_url] = {"workflow_runs": [
+            {"id": 98, "head_sha": sha, "head_branch": "main", "path": ".github/workflows/research-integrity.yml",
+             "status": "completed", "conclusion": "failure", "run_number": 4},
+            {"id": 99, "head_sha": sha, "head_branch": "main", "path": ".github/workflows/research-integrity.yml",
+             "status": "completed", "conclusion": "success", "run_number": 5},
+            {"id": 100, "head_sha": sha, "head_branch": "main", "path": ".github/workflows/other.yml",
+             "status": "completed", "conclusion": "success", "run_number": 6},
+        ]}
+        self.github.responses[artifact_url] = {"artifacts": [{
+            "id": 7, "name": "cir-research-snapshot-123-" + sha, "expired": False,
+            "digest": "sha256:" + hashlib.sha256(archive).hexdigest(), "expires_at": "2099-01-01T00:00:00Z",
+            "workflow_run": {"id": 99},
+        }]}
+        self.github.binary[archive_url] = archive
+        answer = self.service.latest("CIR-01")
+        self.assertEqual(answer["status"], "AVAILABLE")
+        self.assertEqual(answer["source_commit"], sha)
+        self.assertEqual(answer["provenance"]["workflow_run_id"], 99)
+        self.assertNotIn("/runs/98/", " ".join(self.github.urls))
+        self.assertNotIn("/runs/100/", " ".join(self.github.urls))
+
+    def test_artifact_digest_mismatch_fails_closed(self):
+        sha = "1" * 40
+        project = "CentralInfraResearch/merkle-ci"
+        url = f"https://api.github.com/repos/{project}/actions/runs/99/artifacts?per_page=100"
+        self.github.responses[url] = {"artifacts": [{"id": 7, "name": f"cir-research-snapshot-123-{sha}",
+            "expired": False, "digest": "sha256:" + "0" * 64, "workflow_run": {"id": 99}}]}
+        archive_url = f"https://api.github.com/repos/{project}/actions/artifacts/7/zip"
+        self.github.binary[archive_url] = zip_snapshot(valid_snapshot(sha=sha))
+        # Exercise the artifact verification after metadata discovery without relying on network calls.
+        self.github.json = lambda requested: self.github.responses[url] if requested == url else (
+            {"id": 123, "default_branch": "main"} if requested == f"https://api.github.com/repos/{project}" else
+            {"workflow_runs": [{"id": 99, "head_sha": sha, "head_branch": "main",
+             "path": ".github/workflows/research-integrity.yml", "status": "completed",
+             "conclusion": "success", "run_number": 1}]})
+        self.github.json = lambda requested: ({"id": 123, "default_branch": "main"}
+            if requested == f"https://api.github.com/repos/{project}" else
+            {"sha": sha} if requested.endswith("/commits/main") else
+            {"workflow_runs": [{"id": 99, "head_sha": sha, "head_branch": "main",
+             "path": ".github/workflows/research-integrity.yml", "status": "completed",
+             "conclusion": "success", "run_number": 1}]} if "/actions/runs?" in requested else
+            self.github.responses[url])
+        answer = self.service.latest("CIR-01")
+        self.assertEqual(answer["status"], "UNAVAILABLE")
+        self.assertEqual(answer["reason"], "artifact_digest_mismatch")
+
+    def test_unknown_project_and_non_full_sha_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, "unknown project"):
+            self.service.pinned("CIR-99", "1" * 40)
+        with self.assertRaisesRegex(ValueError, "full lowercase"):
+            self.service.pinned("CIR-01", "1" * 7)
+
+
+if __name__ == "__main__":
+    unittest.main()
