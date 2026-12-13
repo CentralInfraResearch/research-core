@@ -40,7 +40,10 @@ def mutate(source, edit):
 
 
 def probe():
-    suite = unittest.defaultTestLoader.discover("tests")
+    # These mutations target the canonical validator. Keep this probe scoped to
+    # its regression file so unrelated optional integrations (e.g. MCP SDK)
+    # are not accidentally omitted from the isolated mutation workspace.
+    suite = unittest.defaultTestLoader.discover("tests", pattern="test_gate.py")
     result = unittest.TestResult()
     suite.run(result)
     if not result.testsRun or result.errors or result.skipped or result.unexpectedSuccesses:
