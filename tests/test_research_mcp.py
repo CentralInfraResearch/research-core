@@ -166,6 +166,56 @@ class ResearchMCPServiceTests(unittest.TestCase):
         self.assertEqual(answer["status"], "UNAVAILABLE")
         self.assertEqual(answer["reason"], "artifact_digest_mismatch")
 
+    def test_artifact_without_digest_fails_closed_before_download(self):
+        sha = "1" * 40
+        project = "CentralInfraResearch/merkle-ci"
+        artifact_url = f"https://api.github.com/repos/{project}/actions/runs/99/artifacts?per_page=100"
+        self.github.responses[artifact_url] = {"artifacts": [{
+            "id": 7, "name": f"cir-research-snapshot-123-{sha}", "expired": False,
+            "workflow_run": {"id": 99},
+        }]}
+        base = f"https://api.github.com/repos/{project}"
+        def fake_json(url):
+            if url == base:
+                return {"id": 123, "default_branch": "main"}
+            if url == f"{base}/commits/main":
+                return {"sha": sha}
+            if "/actions/runs?" in url:
+                return {"workflow_runs": [{"id": 99, "head_sha": sha, "head_branch": "main",
+                    "path": ".github/workflows/research-integrity.yml", "status": "completed",
+                    "conclusion": "success", "run_number": 1}]}
+            return self.github.responses[artifact_url]
+        self.github.json = fake_json
+        answer = self.service.latest("CIR-01")
+        self.assertEqual(answer["status"], "UNAVAILABLE")
+        self.assertEqual(answer["reason"], "artifact_digest_missing_or_invalid")
+        self.assertFalse(any(url.endswith("/actions/artifacts/7/zip") for url in self.github.urls))
+
+    def test_artifact_without_exact_workflow_binding_is_not_selected(self):
+        sha = "1" * 40
+        project = "CentralInfraResearch/merkle-ci"
+        artifact_url = f"https://api.github.com/repos/{project}/actions/runs/99/artifacts?per_page=100"
+        self.github.responses[artifact_url] = {"artifacts": [{
+            "id": 7, "name": f"cir-research-snapshot-123-{sha}", "expired": False,
+            "digest": "sha256:" + "a" * 64,
+        }]}
+        base = f"https://api.github.com/repos/{project}"
+        def fake_json(url):
+            if url == base:
+                return {"id": 123, "default_branch": "main"}
+            if url == f"{base}/commits/main":
+                return {"sha": sha}
+            if "/actions/runs?" in url:
+                return {"workflow_runs": [{"id": 99, "head_sha": sha, "head_branch": "main",
+                    "path": ".github/workflows/research-integrity.yml", "status": "completed",
+                    "conclusion": "success", "run_number": 1}]}
+            return self.github.responses[artifact_url]
+        self.github.json = fake_json
+        answer = self.service.latest("CIR-01")
+        self.assertEqual(answer["status"], "UNAVAILABLE")
+        self.assertEqual(answer["reason"], "snapshot_unavailable")
+        self.assertFalse(any(url.endswith("/actions/artifacts/7/zip") for url in self.github.urls))
+
     def test_aggregate_latest_preserves_missing_projects_as_unknown(self):
         sha_by_id = {project_id: str(index) * 40 for index, project_id in enumerate(sorted(self.service.projects), 1)}
         for project_id, project in self.service.projects.items():

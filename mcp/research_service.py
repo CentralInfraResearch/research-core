@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CATALOG = ROOT / "research-index.json"
 API = "https://api.github.com"
 SHA40 = re.compile(r"^[0-9a-f]{40}$")
+SHA256 = re.compile(r"^sha256:[0-9a-f]{64}$")
 MAX_ARCHIVE_BYTES = 16 * 1024 * 1024
 MAX_JSON_BYTES = 8 * 1024 * 1024
 
@@ -127,7 +128,8 @@ class ResearchService:
         if not isinstance(runs, dict) or not isinstance(runs.get("workflow_runs"), list):
             raise GitHubReadError("workflow_run_metadata_invalid")
         candidates = [run for run in runs.get("workflow_runs", [])
-                      if run.get("head_sha") == commit_sha
+                      if isinstance(run, dict)
+                      and run.get("head_sha") == commit_sha
                       and (not main_only or run.get("head_branch") == repo_info.get("default_branch"))
                       and run.get("path") == ".github/workflows/research-integrity.yml"
                       and run.get("status") == "completed" and run.get("conclusion") == "success"]
@@ -141,20 +143,24 @@ class ResearchService:
             if not isinstance(data, dict) or not isinstance(data.get("artifacts"), list):
                 raise GitHubReadError("artifact_metadata_invalid")
             matches = [artifact for artifact in data.get("artifacts", [])
-                       if artifact.get("name") == artifact_name
-                       and artifact.get("workflow_run", {}).get("id", run_id) == run_id]
+                       if isinstance(artifact, dict)
+                       and artifact.get("name") == artifact_name
+                       and isinstance(artifact.get("workflow_run"), dict)
+                       and artifact["workflow_run"].get("id") == run_id]
             if not matches:
                 continue
             matches.sort(key=lambda item: (item.get("created_at", ""), item.get("id", 0)), reverse=True)
             artifact = matches[0]
-            if artifact.get("expired") is True:
+            if artifact.get("expired") is not False:
                 raise GitHubReadError("artifact_expired")
             artifact_id = artifact.get("id")
             if type(artifact_id) is not int:
                 raise GitHubReadError("artifact_metadata_invalid")
-            archive = self.github.get(self._url(f"/repos/{encoded_repo}/actions/artifacts/{artifact_id}/zip"), binary=True)
             expected_digest = artifact.get("digest")
-            if expected_digest is not None and expected_digest != "sha256:" + hashlib.sha256(archive).hexdigest():
+            if not isinstance(expected_digest, str) or not SHA256.fullmatch(expected_digest):
+                raise GitHubReadError("artifact_digest_missing_or_invalid")
+            archive = self.github.get(self._url(f"/repos/{encoded_repo}/actions/artifacts/{artifact_id}/zip"), binary=True)
+            if expected_digest != "sha256:" + hashlib.sha256(archive).hexdigest():
                 raise GitHubReadError("artifact_digest_mismatch")
             snapshot = self._unzip_snapshot(archive)
             expected = {"id": project_id, "repository": project["repository"]}
@@ -177,8 +183,9 @@ class ResearchService:
     def _unzip_snapshot(data: bytes) -> dict[str, Any]:
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
-                entries = [item for item in archive.infolist() if not item.is_dir()]
-                if len(entries) != 1 or entries[0].filename != "research-snapshot.json":
+                entries = archive.infolist()
+                if (len(entries) != 1 or entries[0].is_dir()
+                        or entries[0].filename != "research-snapshot.json"):
                     raise GitHubReadError("artifact_layout_invalid")
                 if entries[0].file_size > MAX_JSON_BYTES:
                     raise GitHubReadError("snapshot_too_large")
