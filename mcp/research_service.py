@@ -22,6 +22,41 @@ SHA40 = re.compile(r"^[0-9a-f]{40}$")
 SHA256 = re.compile(r"^sha256:[0-9a-f]{64}$")
 MAX_ARCHIVE_BYTES = 16 * 1024 * 1024
 MAX_JSON_BYTES = 8 * 1024 * 1024
+API_ORIGIN = ("https", "api.github.com", 443)
+
+
+def _origin(url: str) -> tuple[str, str, int | None]:
+    parsed = urllib.parse.urlsplit(url)
+    scheme = parsed.scheme.lower()
+    host = (parsed.hostname or "").lower()
+    try:
+        port = parsed.port
+    except ValueError:
+        return scheme, host, -1
+    return scheme, host, port if port is not None else (443 if scheme == "https" else 80)
+
+
+class GitHubRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Keep GitHub credentials on the GitHub API origin and require HTTPS redirects."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urllib.parse.urlsplit(newurl)
+        if target.scheme.lower() != "https" or not target.hostname:
+            raise urllib.error.URLError("non_https_redirect")
+        if target.username is not None or target.password is not None:
+            raise urllib.error.URLError("redirect_credentials_not_allowed")
+
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is None:
+            return None
+
+        if _origin(newurl) != API_ORIGIN:
+            redirected.remove_header("Authorization")
+        return redirected
+
+
+def _github_urlopen(request, timeout=20):
+    opener = urllib.request.build_opener(GitHubRedirectHandler())
+    return opener.open(request, timeout=timeout)
 
 
 def canonical_bytes(value: Any) -> bytes:
@@ -42,7 +77,7 @@ class GitHubReadError(Exception):
 class GitHub:
     """Minimal GET-only GitHub client. Optional token is read from the environment."""
     def __init__(self, opener: Callable[..., Any] | None = None, token: str | None = None):
-        self.opener = opener or urllib.request.urlopen
+        self.opener = opener or _github_urlopen
         self.token = token if token is not None else os.environ.get("GITHUB_TOKEN")
 
     def get(self, url: str, *, binary: bool = False) -> bytes:

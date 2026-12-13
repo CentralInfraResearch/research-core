@@ -1,9 +1,12 @@
 import io
 import hashlib
 import json
+import os
 import sys
 import tempfile
 import unittest
+import urllib.error
+import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -11,9 +14,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "mcp"))
 import research_ci as ci
-from research_service import GitHubReadError, ResearchService, canonical_bytes
-from mcp import Client
-import server as mcp_server
+from research_service import GitHub, GitHubReadError, GitHubRedirectHandler, ResearchService, canonical_bytes
+from mcp import Client, StdioServerParameters
 
 
 def valid_snapshot(project_id="CIR-01", repository="CentralInfraResearch/merkle-ci", sha="1" * 40, records=None):
@@ -62,6 +64,50 @@ class ResearchMCPServiceTests(unittest.TestCase):
     def setUp(self):
         self.github = FakeGitHub()
         self.service = ResearchService(github=self.github)
+
+    def test_redirect_preserves_auth_only_on_github_api_origin(self):
+        handler = GitHubRedirectHandler()
+        initial = urllib.request.Request(
+            "https://api.github.com/repos/example/repo/artifact",
+            headers={"Authorization": "Bearer test-token"}, method="GET")
+
+        same_origin = handler.redirect_request(
+            initial, None, 302, "Found", {}, "https://api.github.com/repos/example/repo/next")
+        self.assertEqual(same_origin.get_header("Authorization"), "Bearer test-token")
+
+        external = handler.redirect_request(
+            initial, None, 302, "Found", {},
+            "https://storage.example/download?sig=signed-url-marker")
+        self.assertIsNone(external.get_header("Authorization"))
+
+        returned_to_api = handler.redirect_request(
+            external, None, 302, "Found", {}, "https://api.github.com/repos/example/repo/final")
+        self.assertIsNone(returned_to_api.get_header("Authorization"))
+
+    def test_redirect_rejects_non_https_and_embedded_credentials(self):
+        handler = GitHubRedirectHandler()
+        request = urllib.request.Request("https://api.github.com/repos/example/repo")
+        with self.assertRaisesRegex(urllib.error.URLError, "non_https_redirect"):
+            handler.redirect_request(request, None, 302, "Found", {},
+                                     "http://storage.example/download")
+        with self.assertRaisesRegex(urllib.error.URLError, "redirect_credentials_not_allowed"):
+            handler.redirect_request(request, None, 302, "Found", {},
+                                     "https://user:pass@storage.example/download")
+
+    def test_http_errors_do_not_expose_token_or_signed_url(self):
+        token = "token-marker-do-not-log"
+        signed_url = "https://storage.example/download?sig=signed-url-marker"
+
+        def fail_with_http_error(_request, timeout=20):
+            raise urllib.error.HTTPError(signed_url, 401, "Unauthorized", {}, None)
+
+        github = GitHub(opener=fail_with_http_error, token=token)
+        with self.assertRaises(GitHubReadError) as caught:
+            github.get("https://api.github.com/repos/example/repo/actions/artifacts/1/zip",
+                       binary=True)
+        self.assertEqual(caught.exception.status, "http_401")
+        self.assertNotIn(token, str(caught.exception))
+        self.assertNotIn("signed-url-marker", str(caught.exception))
 
     def test_pinned_uses_immutable_sha_and_returns_digest(self):
         project = "CIR-01"
@@ -328,26 +374,72 @@ class ResearchMCPServiceTests(unittest.TestCase):
 
 
 class ResearchMCPProtocolTests(unittest.IsolatedAsyncioTestCase):
-    async def test_stdio_server_registers_and_serves_pinned_tool_over_mcp(self):
-        sha = "1" * 40
-        snapshot = valid_snapshot(sha=sha)
-        mcp_server.service._get_snapshot = lambda project_id, revision: {
-            "snapshot": snapshot,
-            "provenance": {"repository": "CentralInfraResearch/merkle-ci", "source_commit": revision,
-                           "workflow_run_id": 9, "artifact_id": 8, "artifact_digest": "sha256:test",
-                           "artifact_expires_at": "2099-01-01T00:00:00Z",
-                           "core_validation_scope": "structural_and_local_integrity_only"}}
-        async with Client(mcp_server.server, raise_exceptions=True) as client:
+    async def test_stdio_subprocess_serves_aggregate_latest_over_mcp(self):
+        child = r'''
+import sys
+sys.path[:0] = ["mcp", "tools"]
+import server
+import research_ci as ci
+
+service = server.service
+sha = "a" * 40
+
+class FakeGitHub:
+    def json(self, url):
+        for index, (project_id, project) in enumerate(sorted(service.projects.items()), 1):
+            base = "https://api.github.com/repos/" + project["repository"]
+            if url == base:
+                return {"id": index, "default_branch": "main"}
+            if url == base + "/commits/main":
+                return {"sha": sha}
+        raise AssertionError("unexpected GitHub URL")
+
+def fake_snapshot(project_id, revision, *, main_only=False):
+    project = service.projects[project_id]
+    value = {
+        "schema": ci.SNAPSHOT_SCHEMA,
+        "schema_version": ci.SCHEMA_VERSION,
+        "project_id": project_id,
+        "repository": project["repository"],
+        "source_commit": revision,
+        "index_schema_version": "0.1.0",
+        "validation": {"result": "PASS", "scope": "structural_and_local_integrity_only"},
+        "raw_files": [{"path": "research.json", "sha256": "a" * 64}],
+        "records": [],
+    }
+    snapshot = ci.seal(value, "snapshot_sha256")
+    return {"snapshot": snapshot, "provenance": {
+        "repository": project["repository"], "source_commit": revision,
+        "workflow_run_id": 99, "artifact_id": 100 + int(project_id[-2:]),
+        "workflow_run_attempt": 1, "artifact_digest": "sha256:" + "b" * 64,
+        "artifact_expires_at": "2099-01-01T00:00:00Z",
+        "core_validation_scope": snapshot["validation"]["scope"],
+    }}
+
+service.github = FakeGitHub()
+service._get_snapshot = fake_snapshot
+server.server.run(transport="stdio")
+'''
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=["-B", "-c", child],
+            cwd=ROOT,
+            env={key: value for key, value in os.environ.items()
+                 if key not in {"GITHUB_TOKEN", "GH_TOKEN"}} | {"PYTHONDONTWRITEBYTECODE": "1"},
+        )
+        async with Client(params, raise_exceptions=True, mode="legacy") as client:
             tools = await client.list_tools()
             self.assertEqual({tool.name for tool in tools.tools}, {"pinned", "latest", "aggregate_latest", "delta"})
-            result = await client.call_tool("pinned", {"project_id": "CIR-01", "commit_sha": sha})
+            result = await client.call_tool("aggregate_latest", {})
             self.assertFalse(result.is_error)
             payload = result.structured_content
             if payload is None and result.content and result.content[0].type == "text":
                 payload = json.loads(result.content[0].text)
             self.assertEqual(payload["status"], "AVAILABLE")
-            self.assertEqual(payload["source_commit"], sha)
-            self.assertTrue(payload["response_sha256"])
+            self.assertEqual(payload["aggregate"]["status"], "COMPLETE")
+            self.assertEqual(len(payload["project_queries"]), 5)
+            self.assertTrue(all(item["status"] == "AVAILABLE"
+                                for item in payload["project_queries"].values()))
 
 
 if __name__ == "__main__":

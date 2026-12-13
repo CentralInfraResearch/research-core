@@ -60,3 +60,12 @@ console.log(hash(JSON.stringify({claim, evidence})));
 
 Expected SHA-256 in test_digest_vector:
 `ea98e81842d8a9d63c5477b429f4236bdfdcbf413d422d3b8e04f5dfaee0b3ba`
+
+## P2 redirect transport finding
+
+The failed default artifact-download observation and successful runtime-only
+diagnostic are preserved in [P2-F001 redirect transport evidence](P2-F001-redirect-transport.md).
+The record contains artifact and snapshot digests, but no credentials or signed
+download URLs. The successful diagnostic is not evidence that the default
+transport works; a post-rotation live run with the fixed transport remains
+required.
