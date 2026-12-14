@@ -110,7 +110,7 @@ class GitHubArtifactAPI:
         # The signed URL is intentionally never included in an exception or log.
         request = urllib.request.Request(location, headers={"User-Agent": "CIR-Research-Artifact-Readback/1"})
         try:
-            with urllib.request.urlopen(request, timeout=self._timeout) as response:
+            with urllib.request.urlopen(request, timeout=timeout or self._timeout) as response:
                 if response.status != 200:
                     raise ReadbackError(f"artifact storage download failed (HTTP {response.status})")
                 return response.read()

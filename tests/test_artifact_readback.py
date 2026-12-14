@@ -214,6 +214,7 @@ class ArtifactReadbackTests(unittest.TestCase):
         def signed_download(request, timeout=None):
             captured["storage_url"] = request.full_url
             captured["storage_auth"] = request.get_header("Authorization")
+            captured["storage_timeout"] = timeout
             return mock.MagicMock(__enter__=lambda self: self,
                                   __exit__=lambda *args: False,
                                   status=200, read=lambda: b"zip-bytes")
@@ -221,12 +222,14 @@ class ArtifactReadbackTests(unittest.TestCase):
         with mock.patch.object(rb.urllib.request, "build_opener", return_value=FakeOpener()), \
                 mock.patch.object(rb.urllib.request, "urlopen", side_effect=signed_download):
             api = rb.GitHubArtifactAPI("synthetic-token")
-            self.assertEqual(api.download_artifact("owner/repo", self.artifact_id), b"zip-bytes")
+            self.assertEqual(api.download_artifact("owner/repo", self.artifact_id,
+                                                   timeout=0.5), b"zip-bytes")
         self.assertEqual(captured["api_url"],
                          f"https://api.github.com/repos/owner/repo/actions/artifacts/{self.artifact_id}/zip")
         self.assertEqual(captured["api_auth"], "Bearer synthetic-token")
         self.assertEqual(captured["storage_url"], signed)
         self.assertIsNone(captured["storage_auth"])
+        self.assertEqual(captured["storage_timeout"], 0.5)
 
     def test_unsafe_signed_redirect_is_rejected_without_logging_url(self):
         class FakeOpener:
