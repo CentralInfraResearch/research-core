@@ -18,15 +18,19 @@ from test_research_ci import fixture_catalog, make_snapshot, write_project_index
 
 class FakeArtifactAPI:
     def __init__(self, metadata, archive, *, missing=0, permanent_missing=False,
-                 denied=False, downloaded_id=None):
+                 denied=False, downloaded_id=None, download_missing=0,
+                 permanent_download_missing=False):
         self.metadata = metadata
         self.archive = archive
         self.missing = missing
         self.permanent_missing = permanent_missing
         self.denied = denied
         self.downloaded_id = downloaded_id
+        self.download_missing = download_missing
+        self.permanent_download_missing = permanent_download_missing
         self.lookups = []
         self.downloads = []
+        self.download_timeouts = []
 
     def get_artifact(self, repository, artifact_id, timeout=None):
         self.lookups.append((repository, artifact_id))
@@ -39,10 +43,16 @@ class FakeArtifactAPI:
             raise rb.ArtifactNotVisible()
         return self.metadata
 
-    def download_artifact(self, repository, artifact_id):
+    def download_artifact(self, repository, artifact_id, timeout=None):
         self.downloads.append((repository, artifact_id))
+        self.download_timeouts.append(timeout)
         if self.downloaded_id is not None and artifact_id != self.downloaded_id:
             raise AssertionError("download must use the exact expected ID")
+        if self.permanent_download_missing:
+            raise rb.ArtifactNotVisible()
+        if self.download_missing:
+            self.download_missing -= 1
+            raise rb.ArtifactNotVisible()
         return self.archive
 
 
@@ -119,6 +129,31 @@ class ArtifactReadbackTests(unittest.TestCase):
                               clock=clock.monotonic, sleep=clock.sleep)
         self.assertEqual(clock.now, 2.5)
         self.assertEqual(api.downloads, [])
+
+    def test_exact_id_zip_is_polled_after_metadata_is_visible(self):
+        api = FakeArtifactAPI(self.metadata, self.archive, download_missing=1,
+                              downloaded_id=self.artifact_id)
+        clock = Clock()
+        result = self.run_readback(api, clock=clock.monotonic, sleep=clock.sleep)
+        self.assertEqual(result, self.snapshot)
+        self.assertEqual(api.lookups, [(self.project["repository"], self.artifact_id)])
+        self.assertEqual(api.downloads,
+                         [(self.project["repository"], self.artifact_id)] * 2)
+        self.assertEqual(clock.sleeps, [1])
+        self.assertTrue(all(timeout is not None for timeout in api.download_timeouts))
+
+    def test_persistently_unavailable_zip_fails_at_deadline(self):
+        api = FakeArtifactAPI(self.metadata, self.archive,
+                              permanent_download_missing=True,
+                              downloaded_id=self.artifact_id)
+        clock = Clock()
+        with self.assertRaisesRegex(rb.ReadbackError, "artifact ZIP"):
+            self.run_readback(api, timeout_seconds=2.5,
+                              clock=clock.monotonic, sleep=clock.sleep)
+        self.assertEqual(clock.now, 2.5)
+        self.assertEqual(api.lookups, [(self.project["repository"], self.artifact_id)])
+        self.assertEqual(api.downloads,
+                         [(self.project["repository"], self.artifact_id)] * 3)
 
     def test_foreign_artifact_id_is_rejected(self):
         metadata = dict(self.metadata, id=123456788)

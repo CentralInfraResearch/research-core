@@ -38,7 +38,8 @@ class ReadbackError(RuntimeError):
 class ArtifactAPI(Protocol):
     def get_artifact(self, repository: str, artifact_id: str,
                      timeout: float | None = None) -> dict[str, Any]: ...
-    def download_artifact(self, repository: str, artifact_id: str) -> bytes: ...
+    def download_artifact(self, repository: str, artifact_id: str,
+                          timeout: float | None = None) -> bytes: ...
 
 
 class GitHubArtifactAPI:
@@ -91,8 +92,12 @@ class GitHubArtifactAPI:
             raise ReadbackError("GitHub artifact metadata was not an object")
         return value
 
-    def download_artifact(self, repository: str, artifact_id: str) -> bytes:
-        status, body, headers = self._api_request(_artifact_path(repository, artifact_id) + "/zip")
+    def download_artifact(self, repository: str, artifact_id: str,
+                          timeout: float | None = None) -> bytes:
+        status, body, headers = self._api_request(
+            _artifact_path(repository, artifact_id) + "/zip", timeout)
+        if status == 404:
+            raise ArtifactNotVisible()
         if status != 302:
             if status in (401, 403):
                 raise ReadbackError(f"GitHub artifact download denied access (HTTP {status})")
@@ -123,7 +128,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class ArtifactNotVisible(Exception):
-    """The exact artifact ID is not yet visible (HTTP 404)."""
+    """The exact artifact ID or its ZIP is not yet available (HTTP 404)."""
 
 
 def _artifact_path(repository: str, artifact_id: str) -> str:
@@ -203,7 +208,18 @@ def readback(*, api: ArtifactAPI, repository: str, artifact_id: str,
                        expected_digest=expected_digest, repository_id=repository_id,
                        run_id=run_id, head_sha=head_sha)
 
-    archive = api.download_artifact(repository, artifact_id)
+    while True:
+        remaining = deadline - clock()
+        if remaining <= 0:
+            raise ReadbackError("timed out waiting for the expected artifact ZIP")
+        try:
+            archive = api.download_artifact(repository, artifact_id, timeout=remaining)
+            break
+        except ArtifactNotVisible:
+            remaining = deadline - clock()
+            if remaining <= 0:
+                raise ReadbackError("timed out waiting for the expected artifact ZIP") from None
+            sleep(min(poll_interval, remaining))
     actual_digest = hashlib.sha256(archive).hexdigest()
     if actual_digest != expected_digest:
         raise ReadbackError("artifact ZIP SHA-256 mismatch")
