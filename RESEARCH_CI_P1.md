@@ -44,6 +44,36 @@ Each topic repository's integrity workflow runs the snapshot command only after 
 
 The workflow retains artifacts for 90 days. A run/artifact API readback must confirm the artifact belongs to the expected repository and workflow run, is not expired, has the expected name, and contains a snapshot whose digest, project, repository, schema, and source commit verify. Re-run artifacts are separate run-bound objects even when they refer to the same source commit. The run ID is operational provenance and is deliberately excluded from the deterministic snapshot bytes.
 
+Same-run readback uses the exact `artifact-id` and `artifact-digest` outputs from `actions/upload-artifact`. It calls the REST API's get-artifact-by-ID and download-artifact-by-ID endpoints; it does not enumerate artifacts or choose by name. `GITHUB_TOKEN` must have `actions: read`. A metadata HTTP 404 is polled for at most 30 seconds, at one-second intervals, and only for that ID. A 401/403, unexpected response, malformed metadata, or deadline expiry fails immediately or at the deadline. After the metadata binds artifact ID, name, workflow run ID, and source HEAD, the ZIP is downloaded from the API's 302 signed URL without forwarding the bearer token. The upload action's ZIP digest is verified before extraction; the archive must contain exactly `research-snapshot.json`; the snapshot seal and exact topic HEAD are then verified by the unchanged snapshot verifier. No failure in these checks is converted to a warning or retry of the workflow.
+
+Workflow invocation (after the pinned Research Core checkout and upload step):
+
+```yaml
+permissions:
+  actions: read
+  contents: read
+
+- name: Read back and verify the exact uploaded snapshot
+  env:
+    GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    TOPIC_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  run: |
+    python3 -I core/tools/readback_artifact.py \
+      --repository "$GITHUB_REPOSITORY" \
+      --artifact-id "${{ steps.upload_snapshot.outputs.artifact-id }}" \
+      --artifact-name "cir-research-snapshot-${{ github.repository_id }}-${{ github.event.pull_request.head.sha || github.sha }}" \
+      --artifact-digest "${{ steps.upload_snapshot.outputs.artifact-digest }}" \
+      --run-id "$GITHUB_RUN_ID" \
+      --repository-id "$GITHUB_REPOSITORY_ID" \
+      --head "$TOPIC_SHA" \
+      --project-index core/research-index.json \
+      --output "$RUNNER_TEMP/snapshot-readback/research-snapshot.json" \
+      --timeout-seconds 30 \
+      --poll-interval-seconds 1
+```
+
+The public REST contract provides get and download endpoints for an individual artifact ID. The readiness delay is an observed-workflow mitigation, not a claim about GitHub's internal consistency model or the root cause of earlier delayed visibility.
+
 ## Evidentiary limits
 
 Synthetic fixtures are labelled as synthetic and test only the data contract. They are not live topic findings. A CI snapshot is an immutable record of the inputs observed by that run; it does not prove that the repository contents are scientifically valid, that an owner accepted them, or that different runs had identical external environments. External archives and longer-term preservation are outside P1.
