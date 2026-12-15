@@ -9,7 +9,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 SCHEMA_VERSION = "1.0.0"
 SNAPSHOT_SCHEMA = "CIR-Research-Snapshot/1"
@@ -48,6 +48,10 @@ def digest_object(value: Any) -> str:
 
 
 def load_json(path: Path) -> Any:
+    return parse_json(path.read_bytes())
+
+
+def parse_json(data: bytes) -> Any:
     def unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         out: dict[str, Any] = {}
         for key, value in pairs:
@@ -55,7 +59,7 @@ def load_json(path: Path) -> Any:
                 raise ValueError(f"duplicate JSON key: {key}")
             out[key] = value
         return out
-    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique,
+    return json.loads(data.decode("utf-8"), object_pairs_hook=unique,
                       parse_constant=lambda value: (_ for _ in ()).throw(
                           ValueError(f"invalid JSON number: {value}")))
 
@@ -124,6 +128,30 @@ def current_commit(root: Path) -> str:
     return value
 
 
+def committed_blobs(root: Path, commit_sha: str) -> dict[bytes, bytes]:
+    """Index ordinary file blobs in the exact tree, not the Git index."""
+    tree = subprocess.run(
+        ["git", "--no-replace-objects", "-C", str(root), "ls-tree", "-rz", commit_sha],
+        check=True, capture_output=True,
+    ).stdout
+    blobs = {}
+    for entry in tree.split(b"\0"):
+        if not entry:
+            continue
+        attributes, path = entry.split(b"\t", 1)
+        mode, kind, object_id = attributes.split()
+        if kind == b"blob" and mode in (b"100644", b"100755"):
+            blobs[path] = object_id
+    return blobs
+
+
+def record_inventory(paths: Iterable[str]) -> set[str]:
+    return {path for path in paths
+            if path.count("/") == 1
+            and path.split("/", 1)[0] in RECORD_KINDS
+            and path.endswith(".json")}
+
+
 def build_snapshot(root: Path, repository: str, commit_sha: str,
                    validated_index: dict[str, Any], catalog: list[dict[str, str]]) -> dict[str, Any]:
     root = root.resolve(strict=True)
@@ -134,7 +162,34 @@ def build_snapshot(root: Path, repository: str, commit_sha: str,
     actual_commit = current_commit(root)
     if actual_commit != commit_sha:
         raise ValueError(f"checked-out revision mismatch: {actual_commit}")
-    metadata = load_json(root / "research.json")
+    blobs = committed_blobs(root, commit_sha)
+    raw: dict[str, bytes] = {}
+
+    def add_raw(path_value: str) -> None:
+        rel = safe_relative(path_value)
+        if rel in raw:
+            return
+        path = root / rel
+        resolved = path.resolve(strict=True)
+        if not resolved.is_relative_to(root) or not resolved.is_file():
+            raise ValueError(f"missing or unsafe raw file: {rel}")
+        if path.is_symlink():
+            raise ValueError(f"symlink raw file is unsupported: {rel}")
+        blob = blobs.get(rel.encode("utf-8"))
+        if blob is None:
+            raise ValueError(f"raw file is not a committed regular file: {rel}")
+        data = resolved.read_bytes()
+        committed = subprocess.run(
+            ["git", "--no-replace-objects", "-C", str(root), "cat-file", "blob",
+             blob.decode("ascii")],
+            check=True, capture_output=True,
+        ).stdout
+        if data != committed:
+            raise ValueError(f"raw file bytes differ from source commit: {rel}")
+        raw[rel] = data
+
+    add_raw("research.json")
+    metadata = parse_json(raw["research.json"])
     project_id = metadata.get("id")
     expected = {item["id"]: item["repository"] for item in catalog}
     if project_id not in expected or expected[project_id] != repository:
@@ -145,26 +200,26 @@ def build_snapshot(root: Path, repository: str, commit_sha: str,
     if validated_index.get("schema_version") != schema_version:
         raise ValueError("validated index schema version mismatch")
 
-    raw: dict[str, str] = {}
+    working_record_paths = {
+        path.relative_to(root).as_posix()
+        for kind in RECORD_KINDS for path in (root / kind).glob("*.json")
+    }
+    committed_record_paths = record_inventory(
+        path.decode("utf-8", errors="surrogateescape") for path in blobs
+    )
+    if working_record_paths != committed_record_paths:
+        raise ValueError("working record inventory does not match source commit")
+    for path in sorted(committed_record_paths):
+        add_raw(path)
 
-    def add_raw(path_value: str) -> None:
-        rel = safe_relative(path_value)
-        path = root / rel
-        resolved = path.resolve(strict=True)
-        if not resolved.is_relative_to(root) or not resolved.is_file():
-            raise ValueError(f"missing or unsafe raw file: {rel}")
-        if path.is_symlink():
-            raise ValueError(f"symlink raw file is unsupported: {rel}")
-        raw[rel] = digest_bytes(resolved.read_bytes())
-
-    add_raw("research.json")
-    for kind in RECORD_KINDS:
-        for path in sorted((root / kind).glob("*.json")):
-            add_raw(path.relative_to(root).as_posix())
-    for item in validated_index.get("evidence", []):
+    evidence = validated_index.get("evidence")
+    if type(evidence) is not list:
+        raise ValueError("validated index has no evidence list")
+    for item in evidence:
         add_raw(item["path"])
 
     records = []
+    projected_paths = set()
     for kind in RECORD_KINDS:
         items = validated_index.get(kind)
         if type(items) is not list:
@@ -175,7 +230,10 @@ def build_snapshot(root: Path, repository: str, commit_sha: str,
             rel = f"{kind}/{value['id']}.json"
             if rel not in raw:
                 raise ValueError(f"raw record bytes missing: {rel}")
-            if load_json(root / rel) != value:
+            if rel in projected_paths:
+                raise ValueError(f"duplicate validated index record: {rel}")
+            projected_paths.add(rel)
+            if rel not in committed_record_paths or parse_json(raw[rel]) != value:
                 raise ValueError(f"validated index record does not match source bytes: {rel}")
             status = value.get("status", value.get("kind", value.get("decision", "unknown")))
             records.append({
@@ -183,9 +241,12 @@ def build_snapshot(root: Path, repository: str, commit_sha: str,
                 "id": value["id"],
                 "status": status,
                 "raw_path": rel,
-                "raw_sha256": raw[rel],
+                "raw_sha256": digest_bytes(raw[rel]),
                 "value": value,
             })
+    if projected_paths != committed_record_paths:
+        missing = ", ".join(sorted(committed_record_paths - projected_paths))
+        raise ValueError(f"validated index omits committed records: {missing}")
     records.sort(key=lambda row: (row["kind"].encode("utf-8"),
                                   row["id"].encode("utf-8")))
     snapshot = {
@@ -199,7 +260,7 @@ def build_snapshot(root: Path, repository: str, commit_sha: str,
             "result": "PASS",
             "scope": validated_index.get("validation", "structural_and_local_integrity_only"),
         },
-        "raw_files": [{"path": path, "sha256": raw[path]}
+        "raw_files": [{"path": path, "sha256": digest_bytes(raw[path])}
                       for path in sorted(raw, key=lambda item: item.encode("utf-8"))],
         "records": records,
     }
@@ -246,6 +307,7 @@ def verify_snapshot(value: Any, expected: dict[str, str]) -> None:
         raise ValueError("snapshot records must be an array")
     identities = set()
     record_order = []
+    projected_paths = set()
     for record in records:
         if type(record) is not dict or set(record) != {
                 "kind", "id", "status", "raw_path", "raw_sha256", "value"}:
@@ -261,6 +323,7 @@ def verify_snapshot(value: Any, expected: dict[str, str]) -> None:
         identities.add(identity)
         record_order.append(identity)
         raw_path = safe_relative(record["raw_path"])
+        projected_paths.add(raw_path)
         expected_dir = RECORD_KIND_TO_DIRECTORY[kind]
         expected_path = expected_dir + "/" + record_id + ".json"
         if raw_path != expected_path or raw_seen.get(raw_path) != record["raw_sha256"]:
@@ -271,6 +334,8 @@ def verify_snapshot(value: Any, expected: dict[str, str]) -> None:
         status = record["value"].get(status_key)
         if status not in allowed or record["status"] != status:
             raise ValueError("invalid or inconsistent record status")
+    if projected_paths != record_inventory(raw_seen):
+        raise ValueError("snapshot records do not cover the raw record inventory")
     if record_order != sorted(record_order, key=lambda item: (item[0].encode("utf-8"), item[1].encode("utf-8"))):
         raise ValueError("snapshot records are not deterministically ordered")
 

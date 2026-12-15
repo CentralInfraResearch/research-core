@@ -10,6 +10,8 @@ P1 is an offline, deterministic data layer. It does not expose an MCP server, fe
 
 A topic snapshot binds project ID and repository to the full checked-out commit SHA and source index schema version. It includes a sorted inventory of raw repository files and SHA-256 digests, normalized claim/evidence/review records, and the structural/local-integrity validation result. The snapshot digest is SHA-256 over UTF-8 canonical JSON (sorted keys, compact separators, UTF-8 characters, no NaN).
 
+Snapshot generation rejects local edits to included files and rejects a claim/evidence/review inventory that differs from the pinned tree. The validated index must include every committed record in those three directories exactly once. Readback checks that every such inventory entry has a corresponding normalized record. Unrelated worktree files are not snapshot inputs.
+
 The validation label means only the current repository validator's structural and local artifact-integrity scope. It is not owner acceptance, scientific review, or evidence that a claim is true.
 
 ## CLI

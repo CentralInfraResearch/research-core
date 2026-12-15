@@ -296,6 +296,55 @@ class ResearchCIContractTests(unittest.TestCase):
                                   ci.project_catalog(self.project_index))
 
 
+    def test_snapshot_refuses_edited_worktree_and_stale_index(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            ci.write_json(root / "research.json", {"id": "CIR-01", "schema_version": "0.1.0"})
+            claim = {"id": "CIR-01-C001", "status": "proposed"}
+            ci.write_json(root / "claims/CIR-01-C001.json", claim)
+            def git(*args):
+                subprocess.run(["git", "-C", str(root), *args], check=True)
+            git("init", "-q")
+            git("config", "user.email", "test@example.invalid")
+            git("config", "user.name", "Test")
+            git("add", ".")
+            git("commit", "-qm", "initial claim")
+            catalog = ci.project_catalog(self.project_index)
+            index = {"topic": "CIR-01", "schema_version": "0.1.0", "claims": [claim],
+                     "evidence": [], "reviews": [],
+                     "validation": "structural_and_local_integrity_only"}
+            commit = ci.current_commit(root)
+            snapshot = ci.build_snapshot(root, catalog[0]["repository"], commit, index, catalog)
+            meta = root / "research.json"
+            meta.write_bytes(meta.read_bytes() + b"\n")
+            with self.assertRaisesRegex(ValueError, "bytes differ from source commit"):
+                ci.build_snapshot(root, catalog[0]["repository"], commit, index, catalog)
+
+            git("checkout", "--", "research.json")
+            added = {"id": "CIR-01-C002", "status": "proposed"}
+            ci.write_json(root / "claims/CIR-01-C002.json", added)
+            with self.assertRaisesRegex(ValueError, "inventory does not match source commit"):
+                ci.build_snapshot(root, catalog[0]["repository"], commit, index, catalog)
+            git("add", ".")
+            git("commit", "-qm", "second claim")
+            commit = ci.current_commit(root)
+            with self.assertRaisesRegex(ValueError, "index omits committed records"):
+                ci.build_snapshot(root, catalog[0]["repository"], commit, index, catalog)
+            result = ci.build_snapshot(
+                root, catalog[0]["repository"], commit,
+                {**index, "claims": [claim, added]}, catalog,
+            )
+            self.assertEqual(len(result["records"]), 2)
+            ci.verify_snapshot(result, catalog[0])
+            self.assertEqual(len(snapshot["records"]), 1)
+
+    def test_snapshot_readback_rejects_missing_normalized_record(self):
+        snapshot = copy.deepcopy(self.snapshots[0])
+        snapshot["records"].pop()
+        snapshot = ci.seal(snapshot, "snapshot_sha256")
+        with self.assertRaisesRegex(ValueError, "records do not cover the raw record inventory"):
+            ci.verify_snapshot(snapshot, self.catalog["projects"][0])
+
     def test_snapshot_accepts_an_empty_record_population(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
