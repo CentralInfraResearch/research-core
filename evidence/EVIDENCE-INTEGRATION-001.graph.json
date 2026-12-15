@@ -1,0 +1,830 @@
+{
+  "schema": "cir-claim-evidence-graph/1",
+  "as_of": "2026-12-14T09:34:00Z",
+  "scope": "historical source reconstruction; 31 report matrix rows reconciled to pinned source nodes; no new experiments",
+  "claim_status": "proposed",
+  "claims": [
+    {
+      "id": "CIR-01-C001",
+      "statement": "Can content-addressed dependency closure conservatively determine whether prior test evidence remains applicable?",
+      "source": "https://github.com/CentralInfraResearch/merkle-ci/blob/main/claims/CIR-01-C001.json"
+    },
+    {
+      "id": "CIR-02-C001",
+      "statement": "Can a fixed compositional primitive model represent heterogeneous managed objects without changing the core model?",
+      "source": "https://github.com/CentralInfraResearch/semantic-primitives/blob/main/claims/CIR-02-C001.json"
+    },
+    {
+      "id": "CIR-03-C001",
+      "statement": "Does preserving value origin and observation certainty improve semantic decisions over value-only comparison?",
+      "source": "https://github.com/CentralInfraResearch/semantic-state/blob/main/claims/CIR-03-C001.json"
+    },
+    {
+      "id": "CIR-04-C001",
+      "statement": "Under explicit trust assumptions, can a verifier check the binding of intent, state, decision, execution and observation independently of the executor?",
+      "source": "https://github.com/CentralInfraResearch/verifiable-state-transitions/blob/main/claims/CIR-04-C001.json"
+    },
+    {
+      "id": "CIR-05-C001",
+      "statement": "Does agent-independent externalization of knowledge and acceptance criteria improve long-horizon engineering consistency?",
+      "source": "https://github.com/CentralInfraResearch/agentic-engineering/blob/main/claims/CIR-05-C001.json"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "C1-LAB-RESULTS",
+      "kind": "historical-lab-report+raw-results",
+      "revision": "5531111278ec6cf78a2c5446a46b1f9c1d210524",
+      "url": "https://github.com/CentralInfraCore/cic-primitive-forms/tree/5531111278ec6cf78a2c5446a46b1f9c1d210524/lab",
+      "family": "C1-historical-lab"
+    },
+    {
+      "id": "C1-COARSE-JSON",
+      "kind": "machine-output",
+      "revision": "5531111278ec6cf78a2c5446a46b1f9c1d210524",
+      "url": "https://github.com/CentralInfraCore/cic-primitive-forms/blob/5531111278ec6cf78a2c5446a46b1f9c1d210524/lab/results/backtest-314475ab14e0.json",
+      "family": "C1-historical-lab"
+    },
+    {
+      "id": "C1-OBSERVED-KERNEL-JSON",
+      "kind": "machine-output",
+      "revision": "5531111278ec6cf78a2c5446a46b1f9c1d210524",
+      "url": "https://github.com/CentralInfraCore/cic-primitive-forms/blob/5531111278ec6cf78a2c5446a46b1f9c1d210524/lab/results/kernel-backtest-both-observed-314475ab14e0.json",
+      "family": "C1-historical-lab"
+    },
+    {
+      "id": "C2-DOMAIN-TREES",
+      "kind": "historical-models-and-tests",
+      "revision": "multiple-pinned-domain-refs",
+      "url": "https://github.com/CentralInfraCore/cic-schema-registry/tree/bc8759637ca89f15dd69f60ce1a236ea6ea9bfe2",
+      "family": "C2-domain-model-history"
+    },
+    {
+      "id": "C2-VALIDATION-GAP-PR76",
+      "kind": "merged-correction-and-regression-tests",
+      "revision": "74d6c8619c1268a30fbd44d6cc9d59fc0703b3b2",
+      "url": "https://github.com/CentralInfraCore/cic-schema-registry/pull/76",
+      "family": "C2-registry-validation"
+    },
+    {
+      "id": "C2-REAL-GRAMMAR-PR144",
+      "kind": "real-corpus-characterization",
+      "revision": "68c6b650ee3b5f2ba7d3cc03ff6354407a6280f4",
+      "url": "https://github.com/CentralInfraCore/cic-schema-registry/pull/144",
+      "family": "C2-registry-grammar"
+    },
+    {
+      "id": "C2-GRAMMAR-FIX-PR146",
+      "kind": "correction",
+      "revision": "609db3e2d4b706e1d53d8736f1d1e091a9205f27",
+      "url": "https://github.com/CentralInfraCore/cic-schema-registry/pull/146",
+      "family": "C2-registry-grammar"
+    },
+    {
+      "id": "C2-COVERAGE-PR118",
+      "kind": "checker-characterization+fix",
+      "revision": "206cd6caddede59211184f1f6ae054fbddd938ee",
+      "url": "https://github.com/CentralInfraCore/cic-schema-registry/pull/118",
+      "family": "C2-registry-coverage"
+    },
+    {
+      "id": "C2-KERNEL-SLOTS-PR120",
+      "kind": "checker-characterization+fix",
+      "revision": "dffae84dc8495e8418cdc112a925988edbb58459",
+      "url": "https://github.com/CentralInfraCore/cic-schema-registry/pull/120",
+      "family": "C2-registry-coverage"
+    },
+    {
+      "id": "C2-OCI-REVIEW-PR155",
+      "kind": "field-comparison+external-review-corrections",
+      "revision": "115de0e2ee71bca3f03c5289307a2fb251ba395f",
+      "url": "https://github.com/CentralInfraCore/cic-schema-registry/pull/155",
+      "family": "C2-provider-correspondence"
+    },
+    {
+      "id": "C2-VCN-FIXTURE-PR164",
+      "kind": "mapping-fixture+seeded-defects",
+      "revision": "ac567aefb24970888aca3d7f350297ce2a78b687",
+      "url": "https://github.com/CentralInfraCore/cic-schema-registry/pull/164",
+      "family": "C2-provider-correspondence"
+    },
+    {
+      "id": "C2-PER-VALUE-PR148",
+      "kind": "implementation+review-correction",
+      "revision": "6a2781de7df67165b9912ecf80a35d324f728e1e",
+      "url": "https://github.com/CentralInfraCore/cic-schema-registry/pull/148",
+      "family": "C2-domain-conformance"
+    },
+    {
+      "id": "C3-WP3-MATRIX",
+      "kind": "acceptance-matrix+CI-measurements",
+      "revision": "91c412d30fd4d510bcf0c9550125fcb84013f840",
+      "url": "https://github.com/CentralInfraCore/cic-primitive-engine/blob/91c412d30fd4d510bcf0c9550125fcb84013f840/docs/WP3-ACCEPTANCE.md",
+      "family": "C3-engine-wp3"
+    },
+    {
+      "id": "C3-WP3-MUTATION-CI-1",
+      "kind": "CI-run",
+      "revision": "109d3e2b57b7b21bef3c5e29e2f2335e422b9860",
+      "url": "https://github.com/CentralInfraCore/cic-primitive-engine/actions/runs/46958422021",
+      "family": "C3-engine-wp3-mutation-355"
+    },
+    {
+      "id": "C3-WP3-MUTATION-CI-2",
+      "kind": "same-population-repeat-CI-run",
+      "revision": "109d3e2b57b7b21bef3c5e29e2f2335e422b9860",
+      "url": "https://github.com/CentralInfraCore/cic-primitive-engine/actions/runs/46958056292",
+      "family": "C3-engine-wp3-mutation-355"
+    },
+    {
+      "id": "C3-FORMS-L2",
+      "kind": "integration-run+receipt-controls",
+      "revision": "3656153ca44cfeb902a5b3b73a6104e7ba325efe",
+      "url": "https://github.com/CentralInfraCore/cic-primitive-forms/actions/runs/47526432543",
+      "family": "C3-forms-engine-l2"
+    },
+    {
+      "id": "C3-FULL-DELTA-DOC",
+      "kind": "design-record",
+      "revision": "3656153ca44cfeb902a5b3b73a6104e7ba325efe",
+      "url": "https://github.com/CentralInfraCore/cic-primitive-forms/blob/3656153ca44cfeb902a5b3b73a6104e7ba325efe/docs/DELTA-DIFF-GATE.md",
+      "family": "C3-forms-full-delta"
+    },
+    {
+      "id": "C4-WP4-ACCEPTANCE",
+      "kind": "CI-run+artifact+offline-verification",
+      "revision": "42c1b2b510028ccc1e286071ff584c0ae639fa75",
+      "url": "https://github.com/CentralInfraCore/CIC_Relay/actions/runs/47512320321",
+      "artifact_id": "15929551250",
+      "family": "C4-wp4-full-acceptance"
+    },
+    {
+      "id": "C4-WP4-MEASUREMENT",
+      "kind": "measurement-contract+result-interpretation",
+      "revision": "42c1b2b510028ccc1e286071ff584c0ae639fa75",
+      "url": "https://github.com/CentralInfraCore/CIC_Relay/blob/42c1b2b510028ccc1e286071ff584c0ae639fa75/docs/hu/concept/teljes_acceptance_meres.md",
+      "family": "C4-wp4-full-acceptance"
+    },
+    {
+      "id": "C4-FACTORY-BASELINE",
+      "kind": "retained-baseline-artifacts-and-checksums",
+      "revision": "4c0f4763c92ec74353e8eaa75cf6883f7b2b6946",
+      "url": "https://github.com/CentralInfraCore/cic-factory/tree/4c0f4763c92ec74353e8eaa75cf6883f7b2b6946/docs/poc-baseline-2026-12-05",
+      "family": "C4-wp4-full-acceptance"
+    },
+    {
+      "id": "C5-FACTORY-JOB-TREE",
+      "kind": "complete-root-job-metadata-population-at-pin",
+      "revision": "4c0f4763c92ec74353e8eaa75cf6883f7b2b6946",
+      "url": "https://github.com/CentralInfraCore/cic-factory/tree/4c0f4763c92ec74353e8eaa75cf6883f7b2b6946/jobs",
+      "family": "C5-factory-task-population"
+    },
+    {
+      "id": "C5-FACTORY-INDEX",
+      "kind": "generated-index-with-cutoff",
+      "revision": "4c0f4763c92ec74353e8eaa75cf6883f7b2b6946",
+      "url": "https://github.com/CentralInfraCore/cic-factory/blob/4c0f4763c92ec74353e8eaa75cf6883f7b2b6946/jobs/index.yaml",
+      "family": "C5-factory-task-population"
+    },
+    {
+      "id": "C5-CORE-SPEC",
+      "kind": "process-contract",
+      "revision": "6edef71a8e0fc2dc2a3355d1c8c514d9c485e4ac",
+      "url": "https://github.com/CentralInfraCore/cic-factory-core/blob/6edef71a8e0fc2dc2a3355d1c8c514d9c485e4ac/SPEC.md",
+      "family": "C5-factory-process-contract"
+    },
+    {
+      "id": "C5-CORE-CONCURRENCY",
+      "kind": "targeted-core-characterization",
+      "revision": "6edef71a8e0fc2dc2a3355d1c8c514d9c485e4ac",
+      "url": "https://github.com/CentralInfraCore/cic-factory-core/pull/70",
+      "family": "C5-core-finalizer-characterization"
+    },
+    {
+      "id": "C1-MUTANT-SHADOW",
+      "kind": "injected-failure observed-verdict output",
+      "revision": "5531111278ec6cf78a2c5446a46b1f9c1d210524",
+      "url": "https://github.com/CentralInfraCore/cic-primitive-forms/tree/5531111278ec6cf78a2c5446a46b1f9c1d210524/lab/results",
+      "family": "C1-injected-failure"
+    },
+    {
+      "id": "C1-HASH-ERRATUM",
+      "kind": "deterministic hash-formation erratum and corrected replay",
+      "revision": "5531111278ec6cf78a2c5446a46b1f9c1d210524",
+      "url": "https://github.com/CentralInfraCore/cic-primitive-forms/blob/5531111278ec6cf78a2c5446a46b1f9c1d210524/lab/RESULTS.md",
+      "family": "C1-historical-lab"
+    },
+    {
+      "id": "C2-PRIMITIVES-HISTORY",
+      "kind": "primitive model and release history",
+      "revision": "411ce8070445b8ed16c7e62dfd216d5e2ebf13ad",
+      "url": "https://github.com/CentralInfraCore/cic-primitives/tree/411ce8070445b8ed16c7e62dfd216d5e2ebf13ad",
+      "family": "C2-domain-model-history"
+    },
+    {
+      "id": "C2-STORAGE-REJECTION-PR3",
+      "kind": "rejected provider-specific model proposal",
+      "revision": "PR #3; immutable PR URL; merge commit absent",
+      "url": "https://github.com/CentralInfraCore/cic-storage/pull/3",
+      "family": "C2-domain-model-history"
+    },
+    {
+      "id": "C3-WP3D-RESPONSE-BINDING",
+      "kind": "cross-repository response binding and negative controls",
+      "revision": "Relay PR #240 head prefix 9365c1c0; full SHA not captured",
+      "url": "https://github.com/CentralInfraCore/CIC_Relay/pull/240",
+      "family": "C3-relay-response-binding"
+    },
+    {
+      "id": "C4-WP4-TRUST-BOUNDARY",
+      "kind": "synthetic trust fixtures and boundary statement",
+      "revision": "42c1b2b510028ccc1e286071ff584c0ae639fa75",
+      "url": "https://github.com/CentralInfraCore/CIC_Relay/blob/42c1b2b510028ccc1e286071ff584c0ae639fa75/docs/hu/concept/teljes_acceptance_meres.md",
+      "family": "C4-wp4-full-acceptance"
+    },
+    {
+      "id": "C4-CONSISTENT-REWRITE-COUNTEREXAMPLE",
+      "kind": "accepted internally consistent rewrite under trusted signing key",
+      "revision": "42c1b2b510028ccc1e286071ff584c0ae639fa75",
+      "url": "https://github.com/CentralInfraCore/CIC_Relay/blob/42c1b2b510028ccc1e286071ff584c0ae639fa75/docs/hu/concept/wp4-acceptance.md",
+      "family": "C4-wp4-full-acceptance"
+    },
+    {
+      "id": "C4-ORACLE-PROVIDER-PRS",
+      "kind": "separate live OCI provider tests and async false-success correction",
+      "revision": "PRs #9/#22/#23/#24; individual merge SHAs not collected here",
+      "url": "https://github.com/CentralInfraCore/cic-module-oracle-cloud/pulls",
+      "family": "C4-oracle-provider"
+    },
+    {
+      "id": "C5-ERRORS-FOLLOWUPS",
+      "kind": "error jobs, retries and follow-up tasks",
+      "revision": "4c0f4763c92ec74353e8eaa75cf6883f7b2b6946",
+      "url": "https://github.com/CentralInfraCore/cic-factory/tree/4c0f4763c92ec74353e8eaa75cf6883f7b2b6946/jobs",
+      "family": "C5-factory-task-population"
+    },
+    {
+      "id": "C5-REVIEW-CASES",
+      "kind": "selected conditional, owner-reviewed and wrapper-error cases",
+      "revision": "4c0f4763c92ec74353e8eaa75cf6883f7b2b6946",
+      "url": "https://github.com/CentralInfraCore/cic-factory/tree/4c0f4763c92ec74353e8eaa75cf6883f7b2b6946/jobs",
+      "family": "C5-factory-review-history"
+    },
+    {
+      "id": "C5-EFFORT-METADATA",
+      "kind": "partial cost, turn and completion-time fields",
+      "revision": "4c0f4763c92ec74353e8eaa75cf6883f7b2b6946",
+      "url": "https://github.com/CentralInfraCore/cic-factory/tree/4c0f4763c92ec74353e8eaa75cf6883f7b2b6946/jobs",
+      "family": "C5-factory-task-population"
+    }
+  ],
+  "edges": [
+    {
+      "claim": "CIR-01-C001",
+      "evidence": "C1-LAB-RESULTS",
+      "relation": "partial",
+      "claim_dimension": "historical in-repo empirical applicability; not external generalization"
+    },
+    {
+      "claim": "CIR-01-C001",
+      "evidence": "C1-COARSE-JSON",
+      "relation": "direct",
+      "claim_dimension": "row-level denominator reconciliation"
+    },
+    {
+      "claim": "CIR-01-C001",
+      "evidence": "C1-OBSERVED-KERNEL-JSON",
+      "relation": "direct",
+      "claim_dimension": "observed-outcome adjudication and decision categories"
+    },
+    {
+      "claim": "CIR-02-C001",
+      "evidence": "C2-DOMAIN-TREES",
+      "relation": "contextual",
+      "claim_dimension": "historical design and implementation candidates"
+    },
+    {
+      "claim": "CIR-02-C001",
+      "evidence": "C2-VALIDATION-GAP-PR76",
+      "relation": "contradictory",
+      "claim_dimension": "prior green validation did not validate the current registry corpus"
+    },
+    {
+      "claim": "CIR-02-C001",
+      "evidence": "C2-REAL-GRAMMAR-PR144",
+      "relation": "partial",
+      "claim_dimension": "real-corpus grammar characterization"
+    },
+    {
+      "claim": "CIR-02-C001",
+      "evidence": "C2-GRAMMAR-FIX-PR146",
+      "relation": "partial",
+      "claim_dimension": "post-correction conformance to the tested grammar"
+    },
+    {
+      "claim": "CIR-02-C001",
+      "evidence": "C2-COVERAGE-PR118",
+      "relation": "partial",
+      "claim_dimension": "checker capability and prior blind spots"
+    },
+    {
+      "claim": "CIR-02-C001",
+      "evidence": "C2-KERNEL-SLOTS-PR120",
+      "relation": "partial",
+      "claim_dimension": "required-slot presence in current consumers"
+    },
+    {
+      "claim": "CIR-02-C001",
+      "evidence": "C2-OCI-REVIEW-PR155",
+      "relation": "partial",
+      "claim_dimension": "field mapping characterization; false initial diagnoses retained"
+    },
+    {
+      "claim": "CIR-02-C001",
+      "evidence": "C2-VCN-FIXTURE-PR164",
+      "relation": "partial",
+      "claim_dimension": "fixture/applier behavior, not independent source truth"
+    },
+    {
+      "claim": "CIR-02-C001",
+      "evidence": "C2-PER-VALUE-PR148",
+      "relation": "partial",
+      "claim_dimension": "model vocabulary versus runtime conformance separation"
+    },
+    {
+      "claim": "CIR-03-C001",
+      "evidence": "C3-WP3-MATRIX",
+      "relation": "partial",
+      "claim_dimension": "bounded Go/Rust parity and mutation sensitivity"
+    },
+    {
+      "claim": "CIR-03-C001",
+      "evidence": "C3-WP3-MUTATION-CI-1",
+      "relation": "partial",
+      "claim_dimension": "one 355-mutant population, first measurement"
+    },
+    {
+      "claim": "CIR-03-C001",
+      "evidence": "C3-WP3-MUTATION-CI-2",
+      "relation": "partial",
+      "claim_dimension": "repeat of same mutant population; not an independent sample"
+    },
+    {
+      "claim": "CIR-03-C001",
+      "evidence": "C3-FORMS-L2",
+      "relation": "partial",
+      "claim_dimension": "receipt boundary and origin loss; no origin-sensitive decision oracle"
+    },
+    {
+      "claim": "CIR-03-C001",
+      "evidence": "C3-FULL-DELTA-DOC",
+      "relation": "contradictory",
+      "claim_dimension": "documentation status conflicts with implemented workflow"
+    },
+    {
+      "claim": "CIR-04-C001",
+      "evidence": "C4-WP4-ACCEPTANCE",
+      "relation": "partial",
+      "claim_dimension": "fixed trust profile and bounded end-to-end binding"
+    },
+    {
+      "claim": "CIR-04-C001",
+      "evidence": "C4-WP4-MEASUREMENT",
+      "relation": "partial",
+      "claim_dimension": "acceptance means evidence completeness; synthetic trust/provider boundary"
+    },
+    {
+      "claim": "CIR-04-C001",
+      "evidence": "C4-FACTORY-BASELINE",
+      "relation": "partial",
+      "claim_dimension": "retained artifact digest and offline verifier replay"
+    },
+    {
+      "claim": "CIR-05-C001",
+      "evidence": "C5-FACTORY-JOB-TREE",
+      "relation": "partial",
+      "claim_dimension": "descriptive task/process history, includes errors and pending"
+    },
+    {
+      "claim": "CIR-05-C001",
+      "evidence": "C5-FACTORY-INDEX",
+      "relation": "partial",
+      "claim_dimension": "generated historical view, stale timestamp and partial metrics"
+    },
+    {
+      "claim": "CIR-05-C001",
+      "evidence": "C5-CORE-SPEC",
+      "relation": "contextual",
+      "claim_dimension": "implemented lifecycle contract, not outcome effect"
+    },
+    {
+      "claim": "CIR-05-C001",
+      "evidence": "C5-CORE-CONCURRENCY",
+      "relation": "partial",
+      "claim_dimension": "Factory mechanism characterization, not agent-independent consistency effect"
+    },
+    {
+      "claim": "CIR-01-C001",
+      "evidence": "C1-MUTANT-SHADOW",
+      "relation": "partial",
+      "claim_dimension": "Go/Rust injected-failure mutant-shadow outputs"
+    },
+    {
+      "claim": "CIR-01-C001",
+      "evidence": "C1-HASH-ERRATUM",
+      "relation": "counterevidence",
+      "claim_dimension": "deterministic hash erratum and replay"
+    },
+    {
+      "claim": "CIR-02-C001",
+      "evidence": "C2-PRIMITIVES-HISTORY",
+      "relation": "contextual",
+      "claim_dimension": "primitive core main/devel/release history"
+    },
+    {
+      "claim": "CIR-02-C001",
+      "evidence": "C2-STORAGE-REJECTION-PR3",
+      "relation": "counterevidence/contextual",
+      "claim_dimension": "rejected StorageBucket-specific model PR #3"
+    },
+    {
+      "claim": "CIR-03-C001",
+      "evidence": "C3-WP3D-RESPONSE-BINDING",
+      "relation": "partial",
+      "claim_dimension": "WP3d response binding controls, initial failure and correction"
+    },
+    {
+      "claim": "CIR-04-C001",
+      "evidence": "C4-WP4-TRUST-BOUNDARY",
+      "relation": "limitation",
+      "claim_dimension": "synthetic trust boundary"
+    },
+    {
+      "claim": "CIR-04-C001",
+      "evidence": "C4-CONSISTENT-REWRITE-COUNTEREXAMPLE",
+      "relation": "counterevidence",
+      "claim_dimension": "consistent rewrite accepted with trusted signer key"
+    },
+    {
+      "claim": "CIR-04-C001",
+      "evidence": "C4-ORACLE-PROVIDER-PRS",
+      "relation": "contextual",
+      "claim_dimension": "separate live OCI provider PRs, not WP4 acceptance"
+    },
+    {
+      "claim": "CIR-05-C001",
+      "evidence": "C5-ERRORS-FOLLOWUPS",
+      "relation": "partial",
+      "claim_dimension": "error jobs and follow-up/resume histories"
+    },
+    {
+      "claim": "CIR-05-C001",
+      "evidence": "C5-REVIEW-CASES",
+      "relation": "partial",
+      "claim_dimension": "selected reviews and owner acceptance boundary"
+    },
+    {
+      "claim": "CIR-05-C001",
+      "evidence": "C5-EFFORT-METADATA",
+      "relation": "limitation",
+      "claim_dimension": "incomplete cost/turn/completion-time fields"
+    }
+  ],
+  "dedup_rules": [
+    "C3-WP3-MUTATION-CI-1 and C3-WP3-MUTATION-CI-2 are one 355-mutant population with repeated execution, not 710 unique mutants.",
+    "C4-WP4-ACCEPTANCE and C4-FACTORY-BASELINE refer to the same accepted run/artifact family; artifact, test log and checksum list are not independent observations.",
+    "C5 retries and child follow-ups belong to task families; do not count each attempt as an independent engineering task.",
+    "C1 raw JSON files are paired views of overlapping rows, not independent datasets."
+  ],
+  "known_gaps": [
+    "No independent external reproduction for CIR-01 through CIR-04.",
+    "No frozen independent denominator/mapping corpus for CIR-02.",
+    "No independent decision oracle or origin/certainty factorial experiment for CIR-03.",
+    "No independently implemented verifier, live trust environment, or observation-truth proof for CIR-04.",
+    "CIR-05 lacks complete comparable effort/review measurements and a control group; deleted/unregistered tasks were not audited."
+  ],
+  "inventory_reconciliation": {
+    "report_matrix_rows": 31,
+    "previous_graph_nodes": 24,
+    "added_source_nodes": 11,
+    "updated_graph_nodes": 35,
+    "rows": [
+      {
+        "row_id": "C1-I",
+        "topic": "CIR-01",
+        "label": "lab implementation and historic report",
+        "relation": "partial",
+        "evidence_ids": [
+          "C1-LAB-RESULTS"
+        ],
+        "dedup_group": "C1-historical-lab"
+      },
+      {
+        "row_id": "C1-E1",
+        "topic": "CIR-01",
+        "label": "coarse and observed-kernel commit-pair output",
+        "relation": "direct",
+        "evidence_ids": [
+          "C1-COARSE-JSON",
+          "C1-OBSERVED-KERNEL-JSON"
+        ],
+        "dedup_group": "C1-historical-lab"
+      },
+      {
+        "row_id": "C1-E2",
+        "topic": "CIR-01",
+        "label": "observed-verdict classification",
+        "relation": "partial",
+        "evidence_ids": [
+          "C1-OBSERVED-KERNEL-JSON"
+        ],
+        "dedup_group": "C1-historical-lab"
+      },
+      {
+        "row_id": "C1-E3",
+        "topic": "CIR-01",
+        "label": "Go/Rust injected-failure mutant-shadow outputs",
+        "relation": "partial",
+        "evidence_ids": [
+          "C1-MUTANT-SHADOW"
+        ],
+        "dedup_group": "C1-injected-failure"
+      },
+      {
+        "row_id": "C1-E4",
+        "topic": "CIR-01",
+        "label": "deterministic hash erratum and replay",
+        "relation": "counterevidence",
+        "evidence_ids": [
+          "C1-HASH-ERRATUM"
+        ],
+        "dedup_group": "C1-historical-lab"
+      },
+      {
+        "row_id": "C2-C1",
+        "topic": "CIR-02",
+        "label": "primitive core main/devel/release history",
+        "relation": "contextual",
+        "evidence_ids": [
+          "C2-PRIMITIVES-HISTORY"
+        ],
+        "dedup_group": "C2-domain-model-history"
+      },
+      {
+        "row_id": "C2-C2",
+        "topic": "CIR-02",
+        "label": "YANG, compute, network, storage and Kubernetes domain branches",
+        "relation": "partial",
+        "evidence_ids": [
+          "C2-DOMAIN-TREES"
+        ],
+        "dedup_group": "C2-domain-model-history"
+      },
+      {
+        "row_id": "C2-E1",
+        "topic": "CIR-02",
+        "label": "registry validation gap PR #76",
+        "relation": "counterevidence",
+        "evidence_ids": [
+          "C2-VALIDATION-GAP-PR76"
+        ],
+        "dedup_group": "C2-registry-validation"
+      },
+      {
+        "row_id": "C2-E2",
+        "topic": "CIR-02",
+        "label": "real-corpus grammar run and correction PRs #144/#146",
+        "relation": "partial",
+        "evidence_ids": [
+          "C2-REAL-GRAMMAR-PR144",
+          "C2-GRAMMAR-FIX-PR146"
+        ],
+        "dedup_group": "C2-registry-grammar"
+      },
+      {
+        "row_id": "C2-E3",
+        "topic": "CIR-02",
+        "label": "coverage and required-slot fixes PRs #118/#120",
+        "relation": "partial",
+        "evidence_ids": [
+          "C2-COVERAGE-PR118",
+          "C2-KERNEL-SLOTS-PR120"
+        ],
+        "dedup_group": "C2-registry-coverage"
+      },
+      {
+        "row_id": "C2-E4",
+        "topic": "CIR-02",
+        "label": "OCI field-comparison review PR #155",
+        "relation": "mixed",
+        "evidence_ids": [
+          "C2-OCI-REVIEW-PR155"
+        ],
+        "dedup_group": "C2-provider-correspondence"
+      },
+      {
+        "row_id": "C2-E5",
+        "topic": "CIR-02",
+        "label": "VCN mapping fixture and seeded defects PR #164",
+        "relation": "partial",
+        "evidence_ids": [
+          "C2-VCN-FIXTURE-PR164"
+        ],
+        "dedup_group": "C2-provider-correspondence"
+      },
+      {
+        "row_id": "C2-E6",
+        "topic": "CIR-02",
+        "label": "per-value conformance PR #148",
+        "relation": "partial",
+        "evidence_ids": [
+          "C2-PER-VALUE-PR148"
+        ],
+        "dedup_group": "C2-domain-conformance"
+      },
+      {
+        "row_id": "C2-E7",
+        "topic": "CIR-02",
+        "label": "rejected StorageBucket-specific model PR #3",
+        "relation": "counterevidence/contextual",
+        "evidence_ids": [
+          "C2-STORAGE-REJECTION-PR3"
+        ],
+        "dedup_group": "C2-domain-model-history"
+      },
+      {
+        "row_id": "C3-E1",
+        "topic": "CIR-03",
+        "label": "WP3 Go/Rust acceptance matrix",
+        "relation": "partial",
+        "evidence_ids": [
+          "C3-WP3-MATRIX"
+        ],
+        "dedup_group": "C3-engine-wp3"
+      },
+      {
+        "row_id": "C3-E2",
+        "topic": "CIR-03",
+        "label": "two repeat runs on the same 355-mutant population",
+        "relation": "partial",
+        "evidence_ids": [
+          "C3-WP3-MUTATION-CI-1",
+          "C3-WP3-MUTATION-CI-2"
+        ],
+        "dedup_group": "C3-engine-wp3-mutation-355"
+      },
+      {
+        "row_id": "C3-E3",
+        "topic": "CIR-03",
+        "label": "WP3d response binding controls, initial failure and correction",
+        "relation": "partial",
+        "evidence_ids": [
+          "C3-WP3D-RESPONSE-BINDING"
+        ],
+        "dedup_group": "C3-relay-response-binding"
+      },
+      {
+        "row_id": "C3-E4",
+        "topic": "CIR-03",
+        "label": "Forms L2 receipt acceptance/rejection and origin boundary",
+        "relation": "partial",
+        "evidence_ids": [
+          "C3-FORMS-L2"
+        ],
+        "dedup_group": "C3-forms-engine-l2"
+      },
+      {
+        "row_id": "C3-E5",
+        "topic": "CIR-03",
+        "label": "FULL/DELTA documentation versus workflow discrepancy",
+        "relation": "counterevidence",
+        "evidence_ids": [
+          "C3-FULL-DELTA-DOC"
+        ],
+        "dedup_group": "C3-forms-full-delta"
+      },
+      {
+        "row_id": "C4-E1",
+        "topic": "CIR-04",
+        "label": "WP4 acceptance run and artifact",
+        "relation": "partial",
+        "evidence_ids": [
+          "C4-WP4-ACCEPTANCE"
+        ],
+        "dedup_group": "C4-wp4-full-acceptance"
+      },
+      {
+        "row_id": "C4-E2",
+        "topic": "CIR-04",
+        "label": "acceptance measurement definition and negative controls",
+        "relation": "partial",
+        "evidence_ids": [
+          "C4-WP4-MEASUREMENT"
+        ],
+        "dedup_group": "C4-wp4-full-acceptance"
+      },
+      {
+        "row_id": "C4-E3",
+        "topic": "CIR-04",
+        "label": "retained Factory baseline packages and checksums",
+        "relation": "partial",
+        "evidence_ids": [
+          "C4-FACTORY-BASELINE"
+        ],
+        "dedup_group": "C4-wp4-full-acceptance"
+      },
+      {
+        "row_id": "C4-E4",
+        "topic": "CIR-04",
+        "label": "synthetic trust boundary",
+        "relation": "limitation",
+        "evidence_ids": [
+          "C4-WP4-TRUST-BOUNDARY"
+        ],
+        "dedup_group": "C4-wp4-full-acceptance"
+      },
+      {
+        "row_id": "C4-E5",
+        "topic": "CIR-04",
+        "label": "consistent rewrite accepted with trusted signer key",
+        "relation": "counterevidence",
+        "evidence_ids": [
+          "C4-CONSISTENT-REWRITE-COUNTEREXAMPLE"
+        ],
+        "dedup_group": "C4-wp4-full-acceptance"
+      },
+      {
+        "row_id": "C4-E6",
+        "topic": "CIR-04",
+        "label": "separate live OCI provider PRs, not WP4 acceptance",
+        "relation": "contextual",
+        "evidence_ids": [
+          "C4-ORACLE-PROVIDER-PRS"
+        ],
+        "dedup_group": "C4-oracle-provider"
+      },
+      {
+        "row_id": "C5-E1",
+        "topic": "CIR-05",
+        "label": "84-root job tree and generated index",
+        "relation": "partial",
+        "evidence_ids": [
+          "C5-FACTORY-JOB-TREE",
+          "C5-FACTORY-INDEX"
+        ],
+        "dedup_group": "C5-factory-task-population"
+      },
+      {
+        "row_id": "C5-E2",
+        "topic": "CIR-05",
+        "label": "Factory lifecycle SPEC and runner contract",
+        "relation": "contextual",
+        "evidence_ids": [
+          "C5-CORE-SPEC"
+        ],
+        "dedup_group": "C5-factory-process-contract"
+      },
+      {
+        "row_id": "C5-E3",
+        "topic": "CIR-05",
+        "label": "error jobs and follow-up/resume histories",
+        "relation": "partial",
+        "evidence_ids": [
+          "C5-ERRORS-FOLLOWUPS"
+        ],
+        "dedup_group": "C5-factory-task-population"
+      },
+      {
+        "row_id": "C5-E4",
+        "topic": "CIR-05",
+        "label": "selected reviews and owner acceptance boundary",
+        "relation": "partial",
+        "evidence_ids": [
+          "C5-REVIEW-CASES"
+        ],
+        "dedup_group": "C5-factory-review-history"
+      },
+      {
+        "row_id": "C5-E5",
+        "topic": "CIR-05",
+        "label": "incomplete cost/turn/completion-time fields",
+        "relation": "limitation",
+        "evidence_ids": [
+          "C5-EFFORT-METADATA"
+        ],
+        "dedup_group": "C5-factory-task-population"
+      },
+      {
+        "row_id": "C5-E6",
+        "topic": "CIR-05",
+        "label": "Factory core concurrency/finalizer characterization",
+        "relation": "partial",
+        "evidence_ids": [
+          "C5-CORE-CONCURRENCY"
+        ],
+        "dedup_group": "C5-core-finalizer-characterization"
+      }
+    ],
+    "interpretation": "The counts measure different units. The 31 report rows are claim-evidence statements; the graph nodes are pinned source records. Some rows group multiple files/runs, and several source records support multiple rows. This crosswalk maps every report row to one or more graph nodes; repeated source families are not independent observations."
+  }
+}
