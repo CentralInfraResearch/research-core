@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "baselines": {
+    "CentralInfraResearch/research-core": "e257899ab441e40ddd8228dd59360892e35c5fe0",
+    "CentralInfraResearch/merkle-ci": "a30a8cc6713b743028cf5b526c7db46f4befccb6",
+    "CentralInfraResearch/semantic-primitives": "c66ed3e403c776918bc38fa2377fefad6e3307b9",
+    "CentralInfraResearch/semantic-state": "2b1c934b1f2811602da968bc5dc6d3e9d9f099f2",
+    "CentralInfraResearch/verifiable-state-transitions": "6f8f25f5c057a1f2230e29fc7458a3aa57f5d3d8",
+    "CentralInfraResearch/agentic-engineering": "4bc3d7761eb09c3fd09162698e0ec7f536f2003f",
+    "CentralInfraResearch/.github": "a05e81ded1391db5081b1328bc878d7c6f1b87be"
+  }
+}

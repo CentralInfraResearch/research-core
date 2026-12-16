@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "trust_bundle": "cic-2026",
+  "root_sha256": "34f18d788883ae343ad8e6e2eac631ad0a876c850ccf67d715403c707f98c8a4",
+  "intermediate_sha256": "bed8da4afd8c25c4d258a7e24e89deaef419c6a938b94c49b25bd835c80a3665",
+  "authorized_signers": [
+    {
+      "subject_cn": "Gabor Zoltan Sinko",
+      "spki_sha256": "da48ac551665c4c82f7cec3f3e4dd5618bfce104fb5bccb01e22a4c4f86d1893"
+    }
+  ]
+}
