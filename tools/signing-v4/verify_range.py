@@ -13,6 +13,27 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SIGNING = ROOT / "tools" / "signing-v4"
+GIT_CONTEXT_KEYS = {
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_SHALLOW_FILE",
+    "GIT_REPLACE_REF_BASE", "GIT_NAMESPACE", "GIT_PREFIX", "GIT_CEILING_DIRECTORIES",
+    "GIT_DISCOVERY_ACROSS_FILESYSTEM", "GIT_CONFIG", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS",
+}
+
+
+def isolated_git_env(*, overrides: dict[str, str] | None = None) -> dict[str, str]:
+    """Prevent runner or caller Git environment/config from redirecting verification."""
+    import os
+
+    env = os.environ.copy()
+    for key in list(env):
+        if key in GIT_CONTEXT_KEYS or key.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")):
+            env.pop(key, None)
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["GIT_CONFIG_GLOBAL"] = os.devnull
+    if overrides:
+        env.update(overrides)
+    return env
 
 
 class VerificationError(RuntimeError):
@@ -22,7 +43,7 @@ class VerificationError(RuntimeError):
 def run_git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     proc = subprocess.run(
         ["git", "--no-replace-objects", "-C", str(repo), *args],
-        text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        env=isolated_git_env(), text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     )
     if check and proc.returncode:
         raise VerificationError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
@@ -61,7 +82,7 @@ def read_trust(trust_dir: Path) -> tuple[dict, bytes, bytes]:
 def _single(pattern: str, text: str, label: str) -> str:
     values = re.findall(pattern, text, flags=re.MULTILINE)
     if len(values) != 1 or not values[0].strip():
-        raise VerificationError(f"expected exactly one {label}")
+        raise VerificationError(f"expected exactly one {label}; observed {len(values)} match(es)")
     return values[0].strip()
 
 
@@ -132,8 +153,7 @@ def verify_one(repo: Path, commit: str, policy: dict, root_bytes: bytes, interme
     # keep the legacy script's git commands bound to the subject repository
     # even though it changes directory to its own toolchain root.
     git_dir = run_git(repo, "rev-parse", "--absolute-git-dir").stdout.strip()
-    env = dict(__import__("os").environ)
-    env.update({"GIT_DIR": git_dir, "GIT_WORK_TREE": str(repo)})
+    env = isolated_git_env(overrides={"GIT_DIR": git_dir, "GIT_WORK_TREE": str(repo)})
     proc = subprocess.run(
         ["bash", str(ROOT / "tools" / "verify-signatures.sh"), "--range", f"{commit}^!"],
         cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

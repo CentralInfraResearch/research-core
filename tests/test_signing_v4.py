@@ -170,6 +170,22 @@ else:
         result = self.verify([commit])
         self.assertEqual(result[commit], "v4")
 
+    def test_untrusted_git_environment_cannot_redirect_verification(self):
+        commit = self.signed_commit()
+        other = self.root / "untrusted-git-context"
+        other.mkdir()
+        run(["git", "init", "-q"], cwd=other)
+        env = os.environ.copy()
+        env.update({"GIT_DIR": str(other / ".git"), "GIT_WORK_TREE": str(other),
+                    "GIT_INDEX_FILE": str(other / "index"), "GIT_CONFIG_COUNT": "1",
+                    "GIT_CONFIG_KEY_0": "core.quotePath", "GIT_CONFIG_VALUE_0": "false"})
+        parent = run(["git", "rev-parse", f"{commit}^"], cwd=self.repo).stdout.strip()
+        proc = run([sys.executable, str(VERIFY_PATH), "--repo", str(self.repo),
+                    "--base", parent, "--head", commit, "--trust-dir", str(self.trust)],
+                   cwd=self.root, env=env, check=False)
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+        self.assertIn(f"PASS {commit} v4", proc.stdout)
+
     def test_unsigned_commit_is_rejected(self):
         (self.repo / "unsigned.txt").write_text("unsigned\n", encoding="utf-8")
         run(["git", "add", "unsigned.txt"], cwd=self.repo)
