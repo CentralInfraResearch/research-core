@@ -11,7 +11,7 @@ owner decision.
 ## Reused CIC implementation and license
 
 The source is CentralInfraCore `base-repo` revision
-`71db9d354857ca7598fe3d808fe4721824935649`. The source files are MIT-licensed
+`7297d5f58e3ad36bfdaee5cd8f12a1d923db93bd`. The source files are MIT-licensed
 under `LICENSES/MIT.txt` in that revision, with SPDX headers. Their source
 SHA-256 digests are recorded in `tools/signing-v4/source-provenance.json`.
 `git_hook_commit-msg.sh`, `git_hook_post-rewrite.sh`, `verify-signatures.sh`,
