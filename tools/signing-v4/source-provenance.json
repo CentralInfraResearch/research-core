@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "source_repository": "CentralInfraCore/base-repo",
+  "source_revision": "7297d5f58e3ad36bfdaee5cd8f12a1d923db93bd",
+  "license": "MIT",
+  "license_text": "LICENSES/MIT.txt",
+  "files": [
+    {"path": "tools/git_hook_commit-msg.sh", "source_sha256": "bd1c47e3e632eaf95c1f756bee963a2005187580c9068d0cbf8b4d27a5433b0c", "implementation_sha256": "bd1c47e3e632eaf95c1f756bee963a2005187580c9068d0cbf8b4d27a5433b0c", "adapted": false},
+    {"path": "tools/git_hook_post-rewrite.sh", "source_sha256": "b58e42093f5aa2d3181d878f6457367a50dea1666fc09a17d3ce90702ac8b8ca", "implementation_sha256": "b58e42093f5aa2d3181d878f6457367a50dea1666fc09a17d3ce90702ac8b8ca", "adapted": false},
+    {"path": "tools/verify-signatures.sh", "source_sha256": "1a811d5a09a25233e171e31bd17799a5f3267914ce49c0c898ef597bcd98f103", "implementation_sha256": "1a811d5a09a25233e171e31bd17799a5f3267914ce49c0c898ef597bcd98f103", "adapted": false},
+    {"path": "tools/lib-vault-sign.sh", "source_sha256": "43d0950406be1985199a42333fe591650f802d823f943dc0dcd533382623c236", "implementation_sha256": "43d0950406be1985199a42333fe591650f802d823f943dc0dcd533382623c236", "adapted": false},
+    {"path": "tools/init-hooks.sh", "source_sha256": "8800ecd8ceb3956a7820737eebf092431a9cca75ddf7fa47f1197fb7c61ce529", "implementation_sha256": "9b36cce3282592b2c653a0398698516ecd57cca73a0fe7bd4a3b946c4825a311", "adapted": true},
+    {"path": "tools/check-hook-provenance.sh", "source_sha256": "7a63dbdb7ce2bf5fcf05cfd60a05789d858566c47d707ae98868a6e4133ae6ef", "implementation_sha256": "876d2b5e12981c7e0af0f0dea5873a615e795226ecf1847f9b204ddf2f5b7484", "adapted": true},
+    {"path": "tools/lib-tag-manifest.sh", "source_sha256": "42a3c840f9fbe9596fe3a5ab1e4a2249d33cc5e4e51a336eafb02bb494e561b9", "implementation_sha256": "42a3c840f9fbe9596fe3a5ab1e4a2249d33cc5e4e51a336eafb02bb494e561b9", "adapted": false}
+  ]
+}
