@@ -17,6 +17,10 @@ VERIFY_PATH = ROOT / "tools/signing-v4/verify_range.py"
 SPEC = __import__("importlib.util").util.spec_from_file_location("signing_v4_verify", VERIFY_PATH)
 VERIFY = __import__("importlib.util").util.module_from_spec(SPEC)
 SPEC.loader.exec_module(VERIFY)
+PUSH_SPEC = __import__("importlib.util").util.spec_from_file_location(
+    "signing_v4_pre_push", ROOT / "tools/signing-v4/pre_push.py")
+PRE_PUSH = __import__("importlib.util").util.module_from_spec(PUSH_SPEC)
+PUSH_SPEC.loader.exec_module(PRE_PUSH)
 
 
 def run(cmd, *, cwd=None, env=None, check=True, input=None):
@@ -150,6 +154,24 @@ else:
         run(["git", "add", "payload.txt"], cwd=self.repo)
         run(["git", "commit", "-q", "-m", message], cwd=self.repo, env=self.env)
         return run(["git", "rev-parse", "HEAD"], cwd=self.repo).stdout.strip()
+
+    def prepare_push_baseline(self):
+        # The fixture's second unsigned commit records the baseline in the test
+        # repository. For push tests, treat its resulting HEAD as the activation
+        # boundary so only the candidate commits are under test.
+        self.base = run(["git", "rev-parse", "HEAD"], cwd=self.repo).stdout.strip()
+        policy_path = self.repo / "tools/signing-v4/activation-baselines.json"
+        policy = json.loads(policy_path.read_text(encoding="utf-8"))
+        policy["baselines"]["CentralInfraResearch/test-signing-v4"] = self.base
+        policy_path.write_text(json.dumps(policy), encoding="utf-8")
+
+    def make_bare_remote(self):
+        run(["bash", "tools/init-hooks.sh"], cwd=self.repo)
+        bare = self.root / f"remote-{len(list(self.root.glob('remote-*.git')))}.git"
+        run(["git", "init", "--bare", "-q", str(bare)])
+        run(["git", "remote", "add", "origin", f"file://{bare}"], cwd=self.repo)
+        run(["git", "push", "-q", "origin", f"{self.base}:refs/heads/main"], cwd=self.repo, env=self.env)
+        return bare
 
     def verify(self, commits):
         return VERIFY.verify_commits(self.repo, commits, self.trust)
@@ -356,6 +378,49 @@ else:
         self.assertEqual(before, after)
         absent = run(["git", "--git-dir", str(bare), "show-ref", "--verify", "refs/heads/unsigned"], cwd=self.repo, check=False)
         self.assertNotEqual(absent.returncode, 0)
+
+    def test_multi_ref_push_checks_every_new_branch_before_remote_update(self):
+        self.prepare_push_baseline()
+        bare = self.make_bare_remote()
+        valid = self.signed_commit("valid branch in multi-ref push")
+        (self.repo / "multi-ref-unsigned.txt").write_text("unsigned\n", encoding="utf-8")
+        run(["git", "add", "multi-ref-unsigned.txt"], cwd=self.repo)
+        run(["git", "-c", "core.hooksPath=/dev/null", "commit", "-q", "--no-verify",
+             "-m", "unsigned branch in multi-ref push"], cwd=self.repo)
+        invalid = run(["git", "rev-parse", "HEAD"], cwd=self.repo).stdout.strip()
+        pushed = run(["git", "push", "origin",
+                      f"{valid}:refs/heads/valid-candidate",
+                      f"{invalid}:refs/heads/invalid-candidate"],
+                     cwd=self.repo, env=self.env, check=False)
+        self.assertNotEqual(pushed.returncode, 0, pushed.stdout)
+        for ref in ("refs/heads/valid-candidate", "refs/heads/invalid-candidate"):
+            result = run(["git", "--git-dir", str(bare), "show-ref", "--verify", ref],
+                         cwd=self.repo, check=False)
+            self.assertNotEqual(result.returncode, 0, f"remote ref unexpectedly created: {ref}")
+
+    def test_new_annotated_tag_rejects_unsigned_target(self):
+        self.prepare_push_baseline()
+        bare = self.make_bare_remote()
+        (self.repo / "tag-unsigned.txt").write_text("unsigned\n", encoding="utf-8")
+        run(["git", "add", "tag-unsigned.txt"], cwd=self.repo)
+        run(["git", "-c", "core.hooksPath=/dev/null", "commit", "-q", "--no-verify",
+             "-m", "unsigned tagged target"], cwd=self.repo)
+        invalid = run(["git", "rev-parse", "HEAD"], cwd=self.repo).stdout.strip()
+        run(["git", "tag", "-a", "v4-invalid", invalid, "-m", "unsigned target"], cwd=self.repo)
+        rejected = run(["git", "push", "origin", "refs/tags/v4-invalid"],
+                       cwd=self.repo, env=self.env, check=False)
+        self.assertNotEqual(rejected.returncode, 0, rejected.stdout)
+        absent = run(["git", "--git-dir", str(bare), "show-ref", "--verify", "refs/tags/v4-invalid"],
+                     cwd=self.repo, check=False)
+        self.assertNotEqual(absent.returncode, 0)
+
+    def test_ref_deletion_update_introduces_no_commit_objects(self):
+        zero = "0" * 40
+        updates = PRE_PUSH.parse_updates(
+            f"({zero}) {zero} refs/heads/old {self.base}\n"
+            f"({zero}) {zero} refs/tags/old {self.base}\n"
+        )
+        self.assertEqual(PRE_PUSH.collect_commits(updates, "CentralInfraResearch/test-signing-v4"), set())
 
 
 if __name__ == "__main__":
