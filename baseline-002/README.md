@@ -12,7 +12,7 @@ The preserved archive is `CIR-RESEARCH-BASELINE-002.zip` outside this public sou
 
 The earlier non-identical rebuild and its exact cause are recorded in [`rebuild-difference.md`](rebuild-difference.md). Two subsequent clean builds from the same frozen inputs produced byte-identical ZIPs and manifests.
 
-Offline verification, with no GitHub, Vault, or live MCP service, uses the Research Core verifier revision listed in `source-manifest.json` and requires the independently held manifest digest:
+Offline verification, with no GitHub, Vault, or live MCP service, uses the versioned archive verifier in this Research Core revision. The archived snapshot schema and snapshot-validation code revisions are separately recorded in `source-manifest.json`. Verification also requires the independently held manifest digest:
 
 ```text
 python3 tools/evidence_archive.py verify CIR-RESEARCH-BASELINE-002.zip \
