@@ -1,0 +1,32 @@
+{
+  "schema": "CIR-Research-Pinned-MCP-Acceptance/1",
+  "observed_at": "2026-12-18T18:51:38Z",
+  "baseline_id": "CIR-RESEARCH-BASELINE-002",
+  "archive_sha256": "b6d765fd07f11ba85bf027df2ffed78857bc3299e0fc23022f657cbb97e88b17",
+  "manifest_sha256": "ad276402d1df1f0cb7dc68ea3579fc6ca7ef26715eb7023c0ad1cf4c9be5a625",
+  "online_live_github": {
+    "status": "PASS",
+    "projects_available": 5,
+    "revisions": {
+      "CIR-01": {"source_commit": "eb1cb9c98efda1889538a2ba900f325bc78ea2f8", "records": 11, "response_sha256": "585ea31b3c9dfa53e7becef618be06083811ada01ee5d8310fe21829f4d9e0b2"},
+      "CIR-02": {"source_commit": "d73b84862bba45a7c32c9687df018a7c76ea102b", "records": 8, "response_sha256": "2dc6225723ee38dbc7e87d2bdc4405e21e52efaf56b13d6add5b37a70d975e32"},
+      "CIR-03": {"source_commit": "6abb54274c477aaa6c13b18c7e1ba064958315c8", "records": 13, "response_sha256": "dc00e11cc21eb545f7e017657ffd34eaf74a024e7ef5e7cbdb99cd4ed7d2aebb"},
+      "CIR-04": {"source_commit": "9413b077cf55846662cdd897e5d3ae4288999094", "records": 6, "response_sha256": "dbc197db9fd45b8e1e0598ac4eb895455944402e3939d3920de8ecd52e6e2494"},
+      "CIR-05": {"source_commit": "e4333ec082574293176f369f1b916dc70fcbfbe9", "records": 5, "response_sha256": "10fdc71be960f93634e47e73777382eb52e496f5d57a248036eb66f61bb988cb"}
+    }
+  },
+  "offline_archive": {
+    "status": "PASS",
+    "projects_available": 5,
+    "trust_anchor_source": "independently supplied manifest SHA-256",
+    "github_vault_live_mcp_used": false,
+    "revisions": {
+      "CIR-01": {"source_commit": "eb1cb9c98efda1889538a2ba900f325bc78ea2f8", "records": 11, "response_sha256": "f668b25ef0787e59d7568164b89fac152dbdc162cc496e59df4b687edfe0563d"},
+      "CIR-02": {"source_commit": "d73b84862bba45a7c32c9687df018a7c76ea102b", "records": 8, "response_sha256": "aeb6b43df0530f768616987553369371eba3f051653557278d55b9714cc391aa"},
+      "CIR-03": {"source_commit": "6abb54274c477aaa6c13b18c7e1ba064958315c8", "records": 13, "response_sha256": "2492acf501811205dba7d47f3c3b587126bbcc4acdf29d289295ccab91239c45"},
+      "CIR-04": {"source_commit": "9413b077cf55846662cdd897e5d3ae4288999094", "records": 6, "response_sha256": "e13b1334257fe93682d9105e524f62b5679006dd09969237a453d7068b31e3f2"},
+      "CIR-05": {"source_commit": "e4333ec082574293176f369f1b916dc70fcbfbe9", "records": 5, "response_sha256": "098f49adc45b59fe93d5f9e15803ac3a625c18493ca92f721e5e9a61d6bd023b"}
+    }
+  },
+  "comparison": "Both paths returned AVAILABLE for the same exact P0 commit and record count. Response digests differ because live GitHub and archived provenance are distinct; no byte-equivalence claim is made for response envelopes."
+}

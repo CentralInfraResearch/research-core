@@ -1,0 +1,8 @@
+{
+  "archive_bytes": 17619726,
+  "archive_id": "CIR-RESEARCH-BASELINE-002",
+  "archive_sha256": "b6d765fd07f11ba85bf027df2ffed78857bc3299e0fc23022f657cbb97e88b17",
+  "manifest_sha256": "ad276402d1df1f0cb7dc68ea3579fc6ca7ef26715eb7023c0ad1cf4c9be5a625",
+  "manifest_sha256_role": "independent_trust_anchor_required",
+  "schema": "CIR-Research-Archive-Digests/1"
+}

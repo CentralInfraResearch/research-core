@@ -117,6 +117,21 @@ def _unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 class ResearchService:
     def __init__(self, catalog_path: Path = DEFAULT_CATALOG, github: GitHub | None = None):
         self.github = github or GitHub()
+        self.offline_archive: tuple[Path, str] | None = None
+        archive_value = os.environ.get("CIR_RESEARCH_ARCHIVE")
+        archive_digest = os.environ.get("CIR_RESEARCH_ARCHIVE_MANIFEST_SHA256")
+        if archive_value or archive_digest:
+            if not archive_value or not archive_digest or not re.fullmatch(r"[0-9a-f]{64}", archive_digest):
+                raise ValueError("offline archive requires a path and an independently trusted manifest SHA-256")
+            archive_path = Path(archive_value).resolve(strict=True)
+            import sys
+            sys.path.insert(0, str(ROOT / "tools"))
+            import evidence_archive
+            try:
+                evidence_archive.verify_archive(archive_path, trusted_manifest_sha256=archive_digest)
+            except (ValueError, OSError, KeyError, TypeError) as error:
+                raise ValueError("offline evidence archive failed integrity verification") from error
+            self.offline_archive = (archive_path, archive_digest)
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"), object_pairs_hook=_unique_pairs)
         projects = catalog.get("projects") if isinstance(catalog, dict) else None
         if not isinstance(projects, list) or len(projects) != 5:
@@ -278,6 +293,23 @@ class ResearchService:
         return result
 
     def pinned(self, project_id: str, commit_sha: str, record_id: str | None = None) -> dict[str, Any]:
+        if self.offline_archive is not None:
+            self._project(project_id)
+            if not SHA40.fullmatch(commit_sha):
+                raise ValueError("commit_sha must be a full lowercase Git SHA-1")
+            import sys
+            sys.path.insert(0, str(ROOT / "tools"))
+            import evidence_archive
+            archive_path, manifest_sha256 = self.offline_archive
+            try:
+                answer = evidence_archive.archive_pinned_response(
+                    archive_path, project_id, commit_sha,
+                    trusted_manifest_sha256=manifest_sha256, record_id=record_id)
+            except (ValueError, OSError, KeyError, TypeError):
+                return self._result("UNAVAILABLE", {"project_id": project_id,
+                    "source_commit": commit_sha, "reason": "archive_integrity_failed"})
+            return self._result(answer["status"], {key: value for key, value in answer.items()
+                if key not in {"status", "response_sha256"}})
         try:
             fetched = self._get_snapshot(project_id, commit_sha)
             snapshot = fetched["snapshot"]
