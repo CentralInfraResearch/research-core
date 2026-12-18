@@ -194,6 +194,53 @@ class EvidenceArchiveTests(unittest.TestCase):
             trusted_manifest_sha256=self.manifest_sha, record_id="absent")
         self.assertEqual(no_record["status"], "NOT_FOUND")
 
+    def test_pinned_uses_validated_bytes_if_archive_path_is_replaced(self):
+        commit = self.spec["projects"][0]["source_commit"]
+        alternate = self.root / "attacker-replacement.zip"
+        with zipfile.ZipFile(self.archive) as source:
+            snapshot = ea.read_json_bytes(source.read("p0/CIR-01/research-snapshot.json"))
+        snapshot["records"][0]["value"]["path_swap_marker"] = "unvalidated replacement"
+        rewrite_zip(self.archive, alternate, {
+            "p0/CIR-01/research-snapshot.json": ci.canonical_bytes(snapshot) + b"\n"})
+        alternate_bytes = alternate.read_bytes()
+        original_context = ea._verified_archive_bytes
+
+        from contextlib import contextmanager
+        @contextmanager
+        def replace_path_after_validation(raw, trusted_manifest_sha256):
+            with original_context(raw, trusted_manifest_sha256) as verified:
+                self.archive.write_bytes(alternate_bytes)
+                yield verified
+
+        with patch.object(ea, "_verified_archive_bytes", replace_path_after_validation):
+            response = ea.archive_pinned_response(
+                self.archive, "CIR-01", commit,
+                trusted_manifest_sha256=self.manifest_sha)
+        self.assertNotIn("path_swap_marker", response["records"][0]["value"])
+        self.assertEqual(response["provenance"]["archive_sha256"], self.archive_sha)
+
+    def test_restore_uses_validated_bytes_if_archive_path_is_replaced(self):
+        alternate = self.root / "attacker-replacement.zip"
+        rewrite_zip(self.archive, alternate, {"baseline-001/README.md": b"unvalidated replacement\n"})
+        alternate_bytes = alternate.read_bytes()
+        original_context = ea._verified_archive_bytes
+
+        from contextlib import contextmanager
+        @contextmanager
+        def replace_path_after_validation(raw, trusted_manifest_sha256):
+            with original_context(raw, trusted_manifest_sha256) as verified:
+                self.archive.write_bytes(alternate_bytes)
+                yield verified
+
+        destination = self.root / "restored-after-swap"
+        with patch.object(ea, "_verified_archive_bytes", replace_path_after_validation):
+            result = ea.restore_archive(
+                self.archive, destination,
+                trusted_manifest_sha256=self.manifest_sha)
+        self.assertEqual(result["archive_sha256"], self.archive_sha)
+        self.assertEqual((destination / "baseline-001/README.md").read_bytes(),
+                         b"unchanged prior baseline\n")
+
     def test_path_traversal_and_ambiguous_path_forms_are_rejected(self):
         for value in ("../x", "/x", "a//b", "a/./b", "a/../b", "a\\b", "C:/x", "x\x00y"):
             with self.subTest(value=value), self.assertRaises(ValueError):

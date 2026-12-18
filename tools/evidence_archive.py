@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import re
@@ -17,6 +18,7 @@ import stat
 import sys
 import tempfile
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -361,12 +363,13 @@ def build_archive(input_dir: Path, output: Path, *, expected_spec_sha256: str | 
     return digest_bytes(output.read_bytes()), manifest_digest
 
 
-def verify_archive(archive_path: Path, *, trusted_manifest_sha256: str) -> dict[str, Any]:
-    raw = archive_path.read_bytes()
+@contextmanager
+def _verified_archive_bytes(raw: bytes, trusted_manifest_sha256: str):
+    """Validate and expose one ZIP reader backed by the exact immutable input bytes."""
     if len(raw) > MAX_ARCHIVE_BYTES:
         raise ValueError("archive exceeds size limit")
     try:
-        with zipfile.ZipFile(archive_path) as archive:
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             infos = archive.infolist()
             names = [safe_path(info.filename) for info in infos]
             if len(names) != len(set(names)):
@@ -414,14 +417,21 @@ def verify_archive(archive_path: Path, *, trusted_manifest_sha256: str) -> dict[
                 if digest_bytes(archive.read(path)) != entry["sha256"]:
                     raise ValueError(f"archive file digest mismatch: {path}")
             _verify_payload(archive, manifest)
-            return {"status": "PASS", "baseline_id": manifest["baseline_id"],
-                    "manifest_sha256": stated, "archive_sha256": digest_bytes(raw),
-                    "project_count": manifest["record_counts"]["projects"],
-                    "record_counts": manifest["record_counts"],
-                    "unknowns_sha256": manifest["unknowns_sha256"],
-                    "verification_scope": manifest["verification_scope"]}
+            verified = {"status": "PASS", "baseline_id": manifest["baseline_id"],
+                        "manifest_sha256": stated, "archive_sha256": digest_bytes(raw),
+                        "project_count": manifest["record_counts"]["projects"],
+                        "record_counts": manifest["record_counts"],
+                        "unknowns_sha256": manifest["unknowns_sha256"],
+                        "verification_scope": manifest["verification_scope"]}
+            yield archive, manifest, verified
     except zipfile.BadZipFile as error:
         raise ValueError("invalid archive ZIP") from error
+
+
+def verify_archive(archive_path: Path, *, trusted_manifest_sha256: str) -> dict[str, Any]:
+    raw = archive_path.read_bytes()
+    with _verified_archive_bytes(raw, trusted_manifest_sha256) as (_archive, _manifest, verified):
+        return verified
 
 
 def _verify_payload(archive: zipfile.ZipFile, manifest: dict[str, Any]) -> None:
@@ -560,9 +570,8 @@ def archive_pinned_response(archive_path: Path, project_id: str, commit_sha: str
     """Return a pinned response with the Research MCP fields from a verified archive."""
     if not SHA40.fullmatch(commit_sha):
         raise ValueError("commit_sha must be a full lowercase Git SHA-1")
-    verified = verify_archive(archive_path, trusted_manifest_sha256=trusted_manifest_sha256)
-    with zipfile.ZipFile(archive_path) as archive:
-        manifest = read_json_bytes(archive.read(MANIFEST_NAME))
+    raw = archive_path.read_bytes()
+    with _verified_archive_bytes(raw, trusted_manifest_sha256) as (archive, manifest, verified):
         row = next((item for item in manifest["projects"] if item["id"] == project_id), None)
         if row is None or row["source_commit"] != commit_sha:
             result = {"status": "UNAVAILABLE", "project_id": project_id,
@@ -605,9 +614,9 @@ def _archive_provenance(row: dict[str, Any], verified: dict[str, Any]) -> dict[s
 
 
 def restore_archive(archive_path: Path, destination: Path, *, trusted_manifest_sha256: str) -> dict[str, Any]:
-    result = verify_archive(archive_path, trusted_manifest_sha256=trusted_manifest_sha256)
-    destination.mkdir(parents=True, exist_ok=False)
-    with zipfile.ZipFile(archive_path) as archive:
+    raw = archive_path.read_bytes()
+    with _verified_archive_bytes(raw, trusted_manifest_sha256) as (archive, _manifest, result):
+        destination.mkdir(parents=True, exist_ok=False)
         for info in archive.infolist():
             rel = safe_path(info.filename)
             if info.is_dir():

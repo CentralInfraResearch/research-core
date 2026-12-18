@@ -25,6 +25,8 @@ jobs:
         run: python3 -B -c 'import sys; sys.path.insert(0, "mcp"); import server; assert callable(server.server.run)'
       - name: Replay 18 targeted mutations
         run: python3 -B tools/mutations.py
+      - name: Require archive path-swap mutants to be killed
+        run: python3 -B tools/evidence_archive_mutations.py
 
   signature-integrity-v4:
     runs-on: ubuntu-latest
