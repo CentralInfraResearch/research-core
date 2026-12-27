@@ -22,7 +22,7 @@ MUTATIONS = {
         "    verify_signer(message, policy, root_bytes, intermediate_bytes)\n",
         "    pass  # mutation: skip signer trust\n",
         "tools/signing-v4/verify_range.py",
-        "test_unauthorized_signer_key_is_rejected",
+        "test_authorized_key_with_other_subject_is_rejected",
     ),
     "M03_V4_DIGEST": (
         'if proc.returncode:\n        raise VerificationError(f\"CIC v4 manifest/signature verification failed for {commit}: {proc.stdout.strip()}\")',
@@ -43,7 +43,7 @@ MUTATIONS = {
         "test_shallow_history_is_rejected",
     ),
     "M06_HOOK_PROVENANCE": (
-        "results = verifier.verify_commits(ROOT, sorted(commits), SIGNING.parent.parent / \"trust\" / \"cic-2026\")",
+        "results = verifier.verify_commits(ROOT, sorted(commits), SIGNING.parent.parent / \"trust\")",
         'results = {commit: "v4" for commit in commits}  # mutation: skip verification',
         "tools/signing-v4/pre_push.py",
         "test_failed_pre_push_leaves_remote_ref_unchanged",
@@ -53,6 +53,39 @@ MUTATIONS = {
         'if false; then',
         "tools/check-hook-provenance.sh",
         "test_modified_hook_implementation_is_rejected_after_install",
+    ),
+    "M08_AMBIGUOUS_BUNDLE": (
+        "    if len(hits) != 1:\n",
+        "    if len(hits) < 1:\n",
+        "tools/signing-v4/verify_range.py",
+        "test_ambiguous_signer_in_two_bundles_is_rejected",
+    ),
+    "M09_MISSING_BUNDLE": (
+        "    if len(hits) != 1:\n",
+        "    if len(hits) > 1:\n",
+        "tools/signing-v4/verify_range.py",
+        "test_missing_bundle_for_signer_is_rejected",
+    ),
+    "M10_OWN_ROOT_PER_BUNDLE": (
+        "    return hits[0]\n",
+        "    return bundles[0]\n",
+        "tools/signing-v4/verify_range.py",
+        "test_two_bundles_verify_both_eras",
+    ),
+    "M12_NO_KEY_AUTHORISATION": (
+        # The original M02 invariant: a key the policy does not authorise is rejected. Both layers that check it are removed together.
+        ("    hits = [b for b in bundles if any(s[\"spki_sha256\"] == spki for s in b[0][\"authorized_signers\"])]\n",
+         "        authorized = [s for s in policy[\"authorized_signers\"] if s[\"spki_sha256\"] == spki_digest]\n        if len(authorized) != 1:\n            raise VerificationError(f\"unauthorized signer key: {spki_digest}\")\n        if f\"CN={authorized[0]['subject_cn']}\" not in subject:\n            raise VerificationError(\"certificate subject does not match the authorized signer\")\n"),
+        ("    hits = bundles[:1]  # mutation: no key authorisation in the selection\n",
+         "        pass  # mutation: no key authorisation in verify_signer\n"),
+        "tools/signing-v4/verify_range.py",
+        "test_unauthorized_leaf_under_the_trusted_chain_is_rejected",
+    ),
+    "M11_STRAY_TRUST_ENTRY": (
+        "    for entry in sorted(trust_root.iterdir()):\n        bundles.append(read_trust(entry))\n",
+        "    for entry in sorted(trust_root.iterdir()):\n        if entry.is_dir():\n            bundles.append(read_trust(entry))\n",
+        "tools/signing-v4/verify_range.py",
+        "test_stray_entry_in_trust_root_is_rejected",
     ),
 }
 
@@ -70,9 +103,11 @@ def run(root: Path) -> int:
                 old, new, relative, _test_name = mutation
                 path = work / relative
                 source = path.read_text(encoding="utf-8")
-                if source.count(old) != 1:
-                    raise RuntimeError(f"{name}: expected one mutation target, found {source.count(old)}")
-                path.write_text(source.replace(old, new), encoding="utf-8")
+                for o, n in zip(old if isinstance(old, tuple) else (old,), new if isinstance(new, tuple) else (new,)):
+                    if source.count(o) != 1:
+                        raise RuntimeError(f"{name}: expected one mutation target, found {source.count(o)}")
+                    source = source.replace(o, n)
+                path.write_text(source, encoding="utf-8")
             count, failures = probe_at(work, _test_name if mutation else None)
             if expected_count is None:
                 expected_count = count
