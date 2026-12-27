@@ -136,7 +136,7 @@ def commit_tree(repo: Path, commit: str) -> str:
     return run_git(repo, "rev-parse", f"{commit}^{{tree}}").stdout.strip()
 
 
-def verify_one(repo: Path, commit: str, policy: dict, root_bytes: bytes, intermediate_bytes: bytes) -> str:
+def verify_one(repo: Path, commit: str, bundles: list[tuple[dict, bytes, bytes]]) -> str:
     parents = parent_ids(repo, commit)
     tree = commit_tree(repo, commit)
     if len(parents) > 1 and any(commit_tree(repo, parent) == tree for parent in parents):
@@ -147,6 +147,7 @@ def verify_one(repo: Path, commit: str, policy: dict, root_bytes: bytes, interme
     manifest = _single(r"^manifest = (\S+)$", message, "manifest version")
     if manifest != "cic-tree-manifest/v4":
         raise VerificationError(f"new commit is not signed with v4: {commit} ({manifest})")
+    policy, root_bytes, intermediate_bytes = select_bundle(bundles, signer_spki(message))
     verify_signer(message, policy, root_bytes, intermediate_bytes)
     # Use the pinned CIC verifier adjacent to this trusted wrapper, never a
     # copy supplied by the repository being inspected. GIT_DIR/GIT_WORK_TREE
@@ -177,15 +178,41 @@ def introduced_commits(repo: Path, base: str, head: str) -> list[str]:
     return run_git(repo, "rev-list", "--topo-order", head, "--not", base).stdout.split()
 
 
+def signer_spki(message: str) -> str:
+    cert_bytes = certificate_from_message(message)
+    pub_der = run_openssl(["x509", "-noout", "-pubkey"], stdin=cert_bytes)
+    return hashlib.sha256(run_openssl(["pkey", "-pubin", "-outform", "DER"], stdin=pub_der)).hexdigest()
+
+
+def read_trust_set(trust_root: Path) -> list[tuple[dict, bytes, bytes]]:
+    """Every pinned bundle under trust_root (one directory each, each with its own trust.json)."""
+    if (trust_root / "trust.json").exists():
+        return [read_trust(trust_root)]
+    bundles = []
+    for entry in sorted(trust_root.iterdir()):
+        bundles.append(read_trust(entry))
+    if not bundles:
+        raise VerificationError("no pinned trust bundle found")
+    return bundles
+
+
+def select_bundle(bundles: list[tuple[dict, bytes, bytes]], spki: str) -> tuple[dict, bytes, bytes]:
+    # Exactly one bundle may authorise a key; its own root and intermediate then verify the chain.
+    hits = [b for b in bundles if any(s["spki_sha256"] == spki for s in b[0]["authorized_signers"])]
+    if len(hits) != 1:
+        raise VerificationError(f"signer key matches {len(hits)} trust bundles: {spki}")
+    return hits[0]
+
+
 def verify_commits(repo: Path, commits: list[str], trust_dir: Path) -> dict[str, str]:
     if run_git(repo, "rev-parse", "--show-toplevel").stdout.strip() != str(repo.resolve()):
         raise VerificationError("repository path did not resolve exactly")
-    policy, root_bytes, intermediate_bytes = read_trust(trust_dir)
+    bundles = read_trust_set(trust_dir)
     result: dict[str, str] = {}
     for commit in commits:
         if commit in result:
             continue
-        result[commit] = verify_one(repo, commit, policy, root_bytes, intermediate_bytes)
+        result[commit] = verify_one(repo, commit, bundles)
     return result
 
 
@@ -194,7 +221,7 @@ def main() -> int:
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--base", required=True)
     parser.add_argument("--head", required=True)
-    parser.add_argument("--trust-dir", type=Path, default=SIGNING.parent.parent / "trust" / "cic-2026")
+    parser.add_argument("--trust-dir", type=Path, default=SIGNING.parent.parent / "trust")
     args = parser.parse_args()
     try:
         repo = args.repo.resolve(strict=True)

@@ -40,6 +40,23 @@ class CICSigningV4Tests(unittest.TestCase):
         cls.ca.mkdir()
         cls._make_ca("primary", "Test Root", "Test Developer CA", "Test Signer")
         cls._make_ca("alternate", "Test Root", "Test Developer CA", "Unauthorized Signer")
+        cls._make_rogue_leaf("primary", "Test Signer")
+        # Two synthetic PKI eras for the two-bundle tests: era A expires first (2 days), era B later (20 days).
+        cls._make_ca("eraa", "Test Root A", "Test Developer CA A", "Test Signer", days=2)
+        cls._make_ca("erab", "Test Root B", "Test Developer CA B", "Test Signer", days=20)
+        cls.clock_bin = cls.root / "clockbin"
+        cls.clock_bin.mkdir()
+        shim = cls.clock_bin / "openssl"
+        shim.write_text("""#!/usr/bin/env python3
+import os, sys
+real = "/usr/bin/openssl"
+args = sys.argv[1:]
+at = os.environ.get("TEST_ATTIME_EPOCH")
+if at and args and args[0] == "verify":
+    args = [args[0], "-attime", at] + args[1:]
+os.execv(real, [real] + args)
+""", encoding="utf-8")
+        shim.chmod(0o755)
         cls.trust = cls.root / "trust"
         cls.trust.mkdir()
         shutil.copyfile(cls.ca / "primary-root.pem", cls.trust / "root.pem")
@@ -85,12 +102,12 @@ else:
         cls.temp.cleanup()
 
     @classmethod
-    def _make_ca(cls, prefix, root_cn, intermediate_cn, leaf_cn):
+    def _make_ca(cls, prefix, root_cn, intermediate_cn, leaf_cn, days=2):
         d = cls.ca
         root_key = d / f"{prefix}-root.key"
         root_cert = d / f"{prefix}-root.pem"
         run(["openssl", "req", "-new", "-x509", "-nodes", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
-             "-keyout", str(root_key), "-out", str(root_cert), "-days", "2", "-subj", f"/CN={root_cn}",
+             "-keyout", str(root_key), "-out", str(root_cert), "-days", str(days), "-subj", f"/CN={root_cn}",
              "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign"])
         int_key, int_csr, int_cert = d / f"{prefix}-int.key", d / f"{prefix}-int.csr", d / f"{prefix}-intermediate.pem"
         run(["openssl", "req", "-new", "-nodes", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
@@ -98,14 +115,26 @@ else:
         int_ext = d / f"{prefix}-int.ext"
         int_ext.write_text("basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\n", encoding="utf-8")
         run(["openssl", "x509", "-req", "-in", str(int_csr), "-CA", str(root_cert), "-CAkey", str(root_key), "-CAcreateserial",
-             "-out", str(int_cert), "-days", "2", "-extfile", str(int_ext)])
+             "-out", str(int_cert), "-days", str(days), "-extfile", str(int_ext)])
         leaf_key, leaf_csr, leaf_cert = d / f"{prefix}-leaf.key", d / f"{prefix}-leaf.csr", d / f"{prefix}-leaf.pem"
         run(["openssl", "req", "-new", "-nodes", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
              "-keyout", str(leaf_key), "-out", str(leaf_csr), "-subj", f"/CN={leaf_cn}"])
         leaf_ext = d / f"{prefix}-leaf.ext"
         leaf_ext.write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=clientAuth,emailProtection\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\n", encoding="utf-8")
         run(["openssl", "x509", "-req", "-in", str(leaf_csr), "-CA", str(int_cert), "-CAkey", str(int_key), "-CAcreateserial",
-             "-out", str(leaf_cert), "-days", "2", "-extfile", str(leaf_ext)])
+             "-out", str(leaf_cert), "-days", str(days), "-extfile", str(leaf_ext)])
+
+    @classmethod
+    def _make_rogue_leaf(cls, prefix, leaf_cn):
+        """A second leaf issued by the SAME intermediate and carrying the SAME subject as the authorised signer, but a different key."""
+        d = cls.ca
+        key, csr, cert = d / f"{prefix}-rogue.key", d / f"{prefix}-rogue.csr", d / f"{prefix}-rogue.pem"
+        run(["openssl", "req", "-new", "-nodes", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
+             "-keyout", str(key), "-out", str(csr), "-subj", f"/CN={leaf_cn}"])
+        ext = d / f"{prefix}-rogue.ext"
+        ext.write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=clientAuth,emailProtection\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\n", encoding="utf-8")
+        run(["openssl", "x509", "-req", "-in", str(csr), "-CA", str(d / f"{prefix}-intermediate.pem"), "-CAkey", str(d / f"{prefix}-int.key"),
+             "-CAcreateserial", "-out", str(cert), "-days", "2", "-extfile", str(ext)])
 
     def setUp(self):
         self.temp_repo = tempfile.TemporaryDirectory(prefix="cir-signing-v4-repo-")
@@ -269,6 +298,147 @@ else:
         tampered = self.commit_tree(tree, self.base, message)
         with self.assertRaises(VERIFY.VerificationError):
             self.verify([tampered])
+
+    # ---- two-bundle transition (trust root holds one directory per bundle) ----
+    @classmethod
+    def _spki_of(cls, leaf):
+        pub = run(["openssl", "x509", "-in", str(leaf), "-noout", "-pubkey"]).stdout
+        der = subprocess.run(["openssl", "pkey", "-pubin", "-outform", "DER"], input=pub.encode(),
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True).stdout
+        return hashlib.sha256(der).hexdigest()
+
+    def make_bundle(self, base, name, era, *, cn="Test Signer", root_from=None, spki_from=None):
+        d = Path(base) / name
+        d.mkdir(parents=True)
+        root_src = self.ca / f"{root_from or era}-root.pem"
+        shutil.copyfile(root_src, d / "root.pem")
+        shutil.copyfile(self.ca / f"{era}-intermediate.pem", d / "developer-ca.pem")
+        (d / "trust.json").write_text(json.dumps({
+            "schema_version": 1, "trust_bundle": name,
+            "root_sha256": hashlib.sha256((d / "root.pem").read_bytes()).hexdigest(),
+            "intermediate_sha256": hashlib.sha256((d / "developer-ca.pem").read_bytes()).hexdigest(),
+            "authorized_signers": [{"subject_cn": cn, "spki_sha256": self._spki_of(self.ca / f"{spki_from or era}-leaf.pem")}],
+        }), encoding="utf-8")
+        return d
+
+    def two_bundle_root(self):
+        base = self.root / f"bundles-{len(list(self.root.glob('bundles-*')))}"
+        base.mkdir()
+        self.make_bundle(base, "cic-a", "eraa")
+        self.make_bundle(base, "cic-b", "erab")
+        return base
+
+    def signed_as(self, era, message):
+        self.env["TEST_SIGNING_KEY"] = str(self.ca / f"{era}-leaf.key")
+        self.env["TEST_SIGNER_CERT"] = str(self.ca / f"{era}-leaf.pem")
+        (self.repo / f"payload-{hashlib.sha256(message.encode()).hexdigest()[:12]}.txt").write_text(message + "\n", encoding="utf-8")
+        run(["git", "add", "-A"], cwd=self.repo)
+        run(["git", "commit", "-q", "-m", message], cwd=self.repo, env=self.env)
+        return run(["git", "rev-parse", "HEAD"], cwd=self.repo).stdout.strip()
+
+    def verify_at(self, commits, trust_root, days_ahead=0):
+        old = dict(os.environ)
+        try:
+            if days_ahead:
+                os.environ["PATH"] = f"{self.clock_bin}:{old['PATH']}"
+                os.environ["TEST_ATTIME_EPOCH"] = str(int(__import__("time").time()) + days_ahead * 86400)
+            return VERIFY.verify_commits(self.repo, commits, trust_root)
+        finally:
+            os.environ.clear(); os.environ.update(old)
+
+    def test_two_bundles_verify_both_eras(self):
+        root = self.two_bundle_root()
+        a = self.signed_as("eraa", "commit signed in era A")
+        b = self.signed_as("erab", "commit signed in era B")
+        self.assertEqual(self.verify_at([a, b], root), {a: "v4", b: "v4"})
+
+    def test_missing_bundle_for_signer_is_rejected(self):
+        root = self.two_bundle_root()
+        shutil.rmtree(root / "cic-b")
+        commit = self.signed_as("erab", "era B commit, only bundle A present")
+        with self.assertRaisesRegex(VERIFY.VerificationError, "matches 0 trust bundles"):
+            self.verify_at([commit], root)
+
+    def test_ambiguous_signer_in_two_bundles_is_rejected(self):
+        base = self.root / f"bundles-amb-{len(list(self.root.glob('bundles-amb-*')))}"
+        base.mkdir()
+        self.make_bundle(base, "cic-a", "erab")
+        self.make_bundle(base, "cic-b", "erab")
+        commit = self.signed_as("erab", "key authorised by two bundles")
+        with self.assertRaisesRegex(VERIFY.VerificationError, "matches 2 trust bundles"):
+            self.verify_at([commit], base)
+
+    def test_authorized_key_under_the_other_root_is_rejected(self):
+        base = self.root / f"bundles-root-{len(list(self.root.glob('bundles-root-*')))}"
+        base.mkdir()
+        self.make_bundle(base, "cic-a", "eraa")
+        self.make_bundle(base, "cic-b", "erab", root_from="eraa")  # era B key pinned to era A root
+        commit = self.signed_as("erab", "era B key against the era A root")
+        with self.assertRaises(VERIFY.VerificationError):
+            self.verify_at([commit], base)
+
+    def test_authorized_key_with_other_subject_is_rejected(self):
+        base = self.root / f"bundles-cn-{len(list(self.root.glob('bundles-cn-*')))}"
+        base.mkdir()
+        self.make_bundle(base, "cic-a", "eraa", cn="Someone Else")
+        commit = self.signed_as("eraa", "authorised key, wrong subject")
+        with self.assertRaisesRegex(VERIFY.VerificationError, "subject does not match"):
+            self.verify_at([commit], base)
+
+    def test_stray_entry_in_trust_root_is_rejected(self):
+        root = self.two_bundle_root()
+        (root / "stray.txt").write_text("not a bundle\n", encoding="utf-8")
+        commit = self.signed_as("eraa", "stray entry next to the bundles")
+        with self.assertRaises(VERIFY.VerificationError):
+            self.verify_at([commit], root)
+
+    def test_chain_expiry_applies_to_each_bundle_independently(self):
+        root = self.two_bundle_root()
+        a = self.signed_as("eraa", "era A, checked after its expiry")
+        b = self.signed_as("erab", "era B, checked after era A expiry")
+        self.assertEqual(self.verify_at([a], root)[a], "v4")              # before expiry: both valid
+        self.assertEqual(self.verify_at([b], root)[b], "v4")
+        with self.assertRaises(VERIFY.VerificationError):                  # day +10: era A expired
+            self.verify_at([a], root, days_ahead=10)
+        self.assertEqual(self.verify_at([b], root, days_ahead=10)[b], "v4")  # era B still valid
+        with self.assertRaises(VERIFY.VerificationError):                  # day +30: both expired
+            self.verify_at([b], root, days_ahead=30)
+
+    def test_full_pre_push_two_bundles_before_and_after_expiry(self):
+        self.prepare_push_baseline()
+        shutil.rmtree(self.repo / "trust")
+        shutil.copytree(self.two_bundle_root(), self.repo / "trust")
+        bare = self.make_bare_remote()
+        env = self.env.copy()
+        a = self.signed_as("eraa", "push: era A")
+        b = self.signed_as("erab", "push: era B")
+        ok = run(["git", "push", "origin", f"{b}:refs/heads/both-eras"], cwd=self.repo, env=env, check=False)
+        self.assertEqual(ok.returncode, 0, ok.stdout)
+        self.assertEqual(run(["git", "--git-dir", str(bare), "rev-parse", "refs/heads/both-eras"], cwd=self.repo).stdout.strip(), b)
+        late = self.env.copy()
+        late["PATH"] = f"{self.clock_bin}:{late['PATH']}"
+        late["TEST_ATTIME_EPOCH"] = str(int(__import__("time").time()) + 10 * 86400)
+        c = self.signed_as("eraa", "push: era A after its expiry")
+        rej = run(["git", "push", "origin", f"{c}:refs/heads/era-a-late"], cwd=self.repo, env=late, check=False)
+        self.assertNotEqual(rej.returncode, 0, rej.stdout)
+        absent = run(["git", "--git-dir", str(bare), "show-ref", "--verify", "refs/heads/era-a-late"], cwd=self.repo, check=False)
+        self.assertNotEqual(absent.returncode, 0)
+        run(["git", "reset", "-q", "--hard", b], cwd=self.repo)  # d must not descend from the rejected era A commit
+        d = self.signed_as("erab", "push: era B after era A expiry")
+        # Fast-forward of an existing ref re-verifies only the commits after the remote tip: era B is still valid.
+        late_ok = run(["git", "push", "origin", f"{d}:refs/heads/both-eras"], cwd=self.repo, env=late, check=False)
+        self.assertEqual(late_ok.returncode, 0, late_ok.stdout)
+        # A NEW ref verifies every commit since the activation baseline, era A commits included: the expired chain is rejected, not waived.
+        fresh = run(["git", "push", "origin", f"{d}:refs/heads/new-ref-after-expiry"], cwd=self.repo, env=late, check=False)
+        self.assertNotEqual(fresh.returncode, 0, fresh.stdout)
+
+    def test_unauthorized_leaf_under_the_trusted_chain_is_rejected(self):
+        # Valid chain, matching subject, different key: only the key authorisation can reject this commit.
+        self.env["TEST_SIGNING_KEY"] = str(self.ca / "primary-rogue.key")
+        self.env["TEST_SIGNER_CERT"] = str(self.ca / "primary-rogue.pem")
+        commit = self.signed_commit("rogue leaf under the trusted chain")
+        with self.assertRaisesRegex(VERIFY.VerificationError, "unauthorized signer key|matches 0 trust bundles"):
+            self.verify([commit])
 
     def test_unauthorized_signer_key_is_rejected(self):
         self.env["TEST_SIGNING_KEY"] = str(self.ca / "alternate-leaf.key")
