@@ -174,7 +174,7 @@ def main() -> int:
             fail("cannot load pinned v4 verifier")
         verifier = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(verifier)
-        results = verifier.verify_commits(ROOT, sorted(commits), SIGNING.parent.parent / "trust" / "cic-2026")
+        results = verifier.verify_commits(ROOT, sorted(commits), SIGNING.parent.parent / "trust")
         print(f"CIC v4 pre-push: {len(results)} introduced commit(s) verified for {repo_id}")
         return 0
     except Exception as exc:
